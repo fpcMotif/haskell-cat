@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson · The Yoneda Lemma — a value is what you can do to it</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">Lesson 0006 · Part 2 · The deep end</p>
+    <h1>The Yoneda lemma — a value <em>is</em> what you can do to it</h1>
+    <p class="subtitle">The most sweeping statement in category theory, and it fits in one Haskell line:
+      <code>(forall b. (a -&gt; b) -&gt; f b) ≅ f a</code>. A container and "a polymorphic function over it"
+      hold exactly the same information.</p>
+    <div class="meta">
+      <span>~10 minutes</span>
+      <span>Win: read the Yoneda type &amp; its two-way bijection</span>
+      <span>Source: Yukita §7.3 · CTFP §2.5</span>
+    </div>
+  </header>
+
+  <div class="callout aside">
+    <span class="label">A small fast-forward</span>
+    <p>The book reaches Yoneda after <em>representable functors</em>; we're jumping straight to it at your
+      request. The only prerequisite you need: the <a href="../reference/glossary.html#hom-functor-cov">covariant
+      hom-functor</a> <code>C(a,-)</code> is just the reader <code>(a -&gt;)</code> you met in Lesson 3 — the
+      thing whose <code>fmap</code> is composition (<code>fmap g h = g . h</code>). Want the
+      representable-functor backfill afterward? Ask me.</p>
+  </div>
+
+  <p>Remember the teaser at the end of <a href="0005-natural-transformations.html">Lesson 0005</a>: there
+  were exactly <strong>two</strong> natural transformations from <code>Reader ()</code> to <code>Maybe</code>
+  — <code>dumb</code> (always <code>Nothing</code>) and <code>obvious</code> (always <code>Just ()</code>) —
+  and <code>Maybe ()</code> has exactly two elements. That was not a coincidence. It was Yoneda.</p>
+
+  <h2>The statement</h2>
+
+  <p>Fix an object <code>a</code> and take any functor <code>F</code>. The Yoneda lemma says:<sup class="cite"><a href="#s2">2</a></sup></p>
+
+<pre><code>Nat( <span class="tok-t">C</span>(a,-), <span class="tok-t">F</span> )  ≅  <span class="tok-t">F</span> a</code></pre>
+
+  <p>Natural transformations <em>from the hom-functor</em> <code>C(a,-)</code> <em>to</em> <code>F</code> are
+  in one-to-one correspondence with the <em>elements of</em> <code>F a</code>. In Haskell the hom-functor is
+  the reader <code>(a -&gt;)</code>, so it reads:<sup class="cite"><a href="#s1">1</a></sup><sup class="cite"><a href="#s2">2</a></sup></p>
+
+<pre><code>(<span class="tok-k">forall</span> b<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> f b)   ≅   f a</code></pre>
+
+  <p>The left side is a <em>polymorphic function</em> that wants a function as input; the right side is an
+  ordinary <em>data structure</em>. Yoneda says they carry the same information.<sup class="cite"><a href="#s2">2</a></sup></p>
+
+  <div class="callout aside">
+    <span class="label">Why the inner <code>forall</code> (and <code>RankNTypes</code>)</span>
+    <p>The <code>forall b</code> sits <em>inside</em> the arrow — a "rank-2" type, which needs the
+      <code>RankNTypes</code> extension. It means the <em>caller</em>, not the definition, gets to choose
+      <code>b</code> after they're already holding the function. That freedom is exactly the polymorphism
+      Yoneda needs; an ordinary signature would let the definer pin one <code>b</code> and the
+      correspondence would collapse.</p>
+  </div>
+
+  <h2>Why it's true, and the two-way bijection</h2>
+
+  <p>Here's the whole secret, in one sentence: a natural transformation out of <code>(a -&gt;)</code> is
+  <strong>completely determined by its value at <code>id</code></strong>.<sup class="cite"><a href="#s2">2</a></sup>
+  Pick what it does to <code>id</code> — that's one element of <code>f a</code> — and naturality forces
+  everything else. So the conversion both ways is tiny:</p>
+
+  <svg viewBox="0 0 660 150" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="Bijection between f a and a polymorphic function"
+       style="width:100%;max-width:600px;display:block;margin:0.3rem auto;font-family:var(--mono);font-size:14px">
+    <defs>
+      <marker id="ya" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#7a1f12"/>
+      </marker>
+    </defs>
+    <rect x="20" y="45" width="180" height="60" rx="8" fill="#f4f1e8" stroke="#e3ddcb"/>
+    <text x="110" y="72" text-anchor="middle" fill="#14130f">f a</text>
+    <text x="110" y="92" text-anchor="middle" fill="#57534a" font-size="12">a container</text>
+    <rect x="430" y="45" width="210" height="60" rx="8" fill="#f4f1e8" stroke="#e3ddcb"/>
+    <text x="535" y="70" text-anchor="middle" fill="#14130f">forall b. (a-&gt;b) -&gt; f b</text>
+    <text x="535" y="90" text-anchor="middle" fill="#57534a" font-size="12">a polymorphic function</text>
+    <line x1="205" y1="62" x2="425" y2="62" stroke="#7a1f12" stroke-width="1.5" marker-end="url(#ya)"/>
+    <text x="315" y="54" text-anchor="middle" fill="#7a1f12">factory = fmap</text>
+    <line x1="425" y1="90" x2="205" y2="90" stroke="#7a1f12" stroke-width="1.5" marker-end="url(#ya)"/>
+    <text x="315" y="104" text-anchor="middle" fill="#7a1f12">unbox = (\t -&gt; t id)</text>
+  </svg>
+
+<pre><code><span class="tok-c">-- value -&gt; natural transformation: spread it out with fmap</span>
+factory <span class="tok-o">::</span> <span class="tok-t">Functor</span> f <span class="tok-o">=&gt;</span> f a <span class="tok-o">-&gt;</span> (<span class="tok-k">forall</span> b<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> f b)
+factory fa h <span class="tok-o">=</span> fmap h fa
+
+<span class="tok-c">-- natural transformation -&gt; value: just feed it id</span>
+unbox <span class="tok-o">::</span> (<span class="tok-k">forall</span> b<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> f b) <span class="tok-o">-&gt;</span> f a
+unbox t <span class="tok-o">=</span> t id</code></pre>
+
+  <p>These are inverse — Yukita's <code>factory</code>/<code>unbox</code>, CTFP's <code>psi</code>/<code>phi</code>.<sup class="cite"><a href="#s1">1</a></sup><sup class="cite"><a href="#s2">2</a></sup>
+  Verified on <code>runghc</code>: <code>unbox (factory (Just 5)) == Just 5</code>, and the teaser resolves —
+  the only two NTs <code>Reader () ⇒ Maybe</code> are <code>unbox</code>-ed to exactly <code>Nothing</code> and
+  <code>Just ()</code>, the two elements of <code>Maybe ()</code>.</p>
+
+  <h2>The everyday payoff: this is CPS</h2>
+
+  <div class="callout bridge">
+    <span class="label">You already write Yoneda — it's called callbacks</span>
+    <p>Set <code>F = Identity</code> (just <code>a</code> in a trivial wrapper,
+      <code>newtype Identity a = Identity a</code>). Since <code>Identity b</code> is just <code>b</code>,
+      <code>(a -&gt; Identity b)</code> becomes <code>(a -&gt; b)</code> and <code>Identity a</code> becomes
+      <code>a</code> — the wrappers vanish:<sup class="cite"><a href="#s2">2</a></sup></p>
+<pre><code>(<span class="tok-k">forall</span> r<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> r)   ≅   a</code></pre>
+    <p>A value of type <code>a</code> is interchangeable with "<strong>give me a handler for <code>a</code>
+      and I'll call it</strong>" — exactly <strong>continuation-passing style</strong>. A <em>pure</em>
+      callback <code>(a -&gt; r) -&gt; r</code> that calls its handler exactly once carries the same information
+      as an <code>a</code>; Church-encoded data is its own fold in the same way. (A real
+      <code>Promise&lt;a&gt;</code> carries <em>more</em> — an error channel and timing — so it's closer to a
+      future of <code>Either err a</code>; but its <code>(a =&gt; void) =&gt; void</code> resolver is the CPS
+      half of this shape.) van&nbsp;Laarhoven lenses use the same <code>forall</code>-over-a-functor trick — a
+      Yoneda-flavoured encoding. Yoneda is the theorem underneath the pure cases.</p>
+  </div>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">Yoneda: natural transformations from <code>(a -&gt;)</code> to <code>F</code> correspond to…</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Elements of the container F a</button></li>
+      <li><button class="quiz-option">Functions from F a to F b</button></li>
+      <li><button class="quiz-option">Objects of the base category</button></li>
+      <li><button class="quiz-option">Morphisms from a to itself</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Nat((a ->), F) ≅ F a. The whole family of functions is pinned down by one element of F a."
+      data-wrong="They correspond to elements of F a — that's the lemma: Nat((a ->), F) ≅ F a."></div>
+  </div>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">To recover the value <code>f a</code> from a Yoneda function <code>t</code>, you:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Apply fmap to the value t</button></li>
+      <li><button class="quiz-option">Compose the value with itself</button></li>
+      <li><button class="quiz-option">Feed it the identity: t id</button></li>
+      <li><button class="quiz-option">Pattern match on its result</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="unbox t = t id. The NT is determined by its value at id, so feeding id reads that value straight off."
+      data-wrong="You feed it id: unbox t = t id. The transformation's value at id IS the element of f a."></div>
+  </div>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">Continuation-passing style (CPS) is the Yoneda lemma applied to:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">The constant Const functor</button></li>
+      <li><button class="quiz-option">The optional Maybe functor</button></li>
+      <li><button class="quiz-option">The plain identity functor</button></li>
+      <li><button class="quiz-option">The covariant list functor</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="F = Identity gives (forall r. (a -> r) -> r) ≅ a — a value as a function awaiting its continuation."
+      data-wrong="It's the identity functor: (forall r. (a -> r) -> r) ≅ a. That's exactly a value awaiting a handler."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 4 minutes · the CPS bijection</span>
+    <p>Fill the one missing line so a value round-trips through its continuation form, then run with
+      <code>runghc</code>. The trick is the same one that powers the whole lemma.</p>
+<pre><code><span class="tok-c">{-# LANGUAGE RankNTypes #-}</span>
+<span class="tok-c">-- Yoneda for Identity = CPS:  (forall r. (a -&gt; r) -&gt; r)  ≅  a</span>
+toCPS <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> (<span class="tok-k">forall</span> r<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> r)
+toCPS x <span class="tok-o">=</span> \k <span class="tok-o">-&gt;</span> k x
+
+fromCPS <span class="tok-o">::</span> (<span class="tok-k">forall</span> r<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> a
+fromCPS c <span class="tok-o">=</span> <span class="tok-c">???   -- your one line (hint: hand it id)</span>
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  print (fromCPS (toCPS <span class="tok-s">7</span>)    <span class="tok-o">==</span> (<span class="tok-s">7</span> <span class="tok-o">::</span> <span class="tok-t">Int</span>))   <span class="tok-c">-- True?</span>
+  print (fromCPS (toCPS <span class="tok-s">"hi"</span>) <span class="tok-o">==</span> <span class="tok-s">"hi"</span>)          <span class="tok-c">-- True?</span></code></pre>
+    <p style="margin-bottom:0">Both should print <code>True</code>. Send me your line — and a sentence on why
+      "hand it <code>id</code>" is the same move as <code>unbox</code>.</p>
+  </div>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and ask the book</span>
+    <p><strong>Yukita §7.3 "The Yoneda Lemma"</strong> (Theorem 7.3; <code>factory</code>/<code>unbox</code> in
+      Listings 7.3 &amp; 7.5):</p>
+<pre><code>notebooklm ask <span class="tok-s">"state Theorem 7.3 and show factory and unbox"</span></code></pre>
+    <p><strong>Complement:</strong> CTFP §2.5 "The Yoneda Lemma"<sup class="cite"><a href="#s2">2</a></sup> —
+      local <code>src/content/2.5/the-yoneda-lemma.tex</code> — for the full proof (the value-at-<code>id</code>
+      argument) and the <a href="https://www.youtube.com/watch?v=TLMxHB19khE" target="_blank" rel="noopener">Catsters
+      video</a>. Try CTFP Challenge&nbsp;1: prove <code>factory</code> and <code>unbox</code> are inverses.</p>
+  </div>
+
+  <p class="ask-teacher">📣 Yoneda rewards re-reading — almost nobody gets it in one pass, and that's expected.
+  If "determined by its value at <code>id</code>" feels like sleight of hand, ask me to walk the naturality
+  argument slowly. Next up: <strong>Co-Yoneda</strong> (the contravariant twin) and the <strong>Yoneda
+  embedding</strong>.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li id="s1">Shuichi Yukita, <em>Category Theory Using Haskell</em>, Ch.7 §7.3 "The Yoneda Lemma"
+        (Theorem 7.3; Listings 7.3 <code>unbox2.hs</code>, 7.5 <code>unbox.hs</code> — <code>factory</code>/<code>unbox</code>)
+        — notebook <code>72491380</code> (NotebookLM).</li>
+      <li id="s2">Bartosz Milewski, <em>Category Theory for Programmers</em>, §2.5 "The Yoneda Lemma"
+        (statement, proof, Yoneda-in-Haskell, CPS, co-Yoneda) — local
+        <code>src/content/2.5/the-yoneda-lemma.tex</code>. Course refs:
+        <a href="../reference/yoneda.html">Yoneda card</a> ·
+        <a href="../reference/glossary.html#yoneda">glossary</a>.</li>
+    </ol>
+    <div class="nav-row">
+      <a href="0005-natural-transformations.html">◂ Lesson: Natural transformations</a>
+      <a href="#">Next ▸ Co-Yoneda &amp; the Yoneda embedding</a>
+    </div>
+  </div>
+
+  <script src="../assets/quiz.js"></script>
+</main>
+</body>
+</html>

@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 3 · Contravariant functors — when the arrows flip</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">Lesson 0004 · Part 1 · Foundations</p>
+    <h1>Contravariant functors — when the arrows flip</h1>
+    <p class="subtitle">A functor with the arrows reversed. Where <code>fmap</code> transforms what a
+      value <em>produces</em>, <code>contramap</code> adapts what it <em>consumes</em> — the math
+      behind every predicate, comparator, and encoder you've ever adapted.</p>
+    <div class="meta">
+      <span>~9 minutes</span>
+      <span>Win: read &amp; use <code>contramap :: (a-&gt;b) -&gt; f b -&gt; f a</code></span>
+      <span>Source: Yukita §1.4 · CTFP §1.8</span>
+    </div>
+  </header>
+
+  <p>This is the second half of Yukita §1.4 ("Functor <em>and Contravariant Functor</em>"). You just
+  saw that <a href="0002-functor-the-map-you-already-know.html">a functor preserves arrow direction</a>:
+  <code>a -&gt; b</code> becomes <code>f a -&gt; f b</code>. A <strong>contravariant</strong> functor does
+  the same job but <strong>reverses</strong> every arrow — <code>a -&gt; b</code> becomes
+  <code>f b -&gt; f a</code>.<sup class="cite"><a href="#s2">2</a></sup> That sounds exotic until you see
+  what it's <em>for</em>: it's the structure of anything that <em>takes</em> an <code>a</code> as input.</p>
+
+  <h2>Why we even need it</h2>
+
+  <p>CTFP motivates it with a failed experiment.<sup class="cite"><a href="#s2">2</a></sup> The function
+  type <code>(-&gt;) r</code> is a normal (covariant) functor in its <em>output</em> — that's the Reader
+  functor, with <code>fmap = (.)</code>. But try to make <code>Op r a = a -&gt; r</code> functorial in its
+  <em>input</em>: you'd need, from <code>f :: a -&gt; b</code> and <code>g :: a -&gt; r</code>, to build
+  <code>b -&gt; r</code>. <strong>Impossible</strong> — you can't run <code>f</code> backwards. Unless you
+  flip the arrow and work in the <a href="../reference/glossary.html#opposite-category">opposite category</a>.
+  That flip <em>is</em> contravariance:</p>
+
+  <svg viewBox="0 0 680 210" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="A contravariant functor maps a to b on the left to F b to F a on the right, arrow reversed"
+       style="width:100%;max-width:600px;display:block;margin:0.4rem auto 0.2rem;font-family:var(--mono);font-size:15px">
+    <defs>
+      <marker id="cah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+      </marker>
+      <marker id="cahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#7a1f12"/>
+      </marker>
+    </defs>
+    <text x="60" y="26" fill="#57534a" font-style="italic">a function a→b</text>
+    <circle cx="75" cy="70" r="6" fill="#14130f"/>  <text x="57" y="76">a</text>
+    <circle cx="75" cy="155" r="6" fill="#14130f"/> <text x="57" y="161">b</text>
+    <line x1="75" y1="80" x2="75" y2="145" stroke="#57534a" stroke-width="1.5" marker-end="url(#cah)"/>
+    <text x="86" y="120" fill="#1f4d6b">f</text>
+
+    <text x="250" y="55" fill="#7a1f12">contramap f</text>
+    <text x="250" y="150" fill="#57534a" font-size="13">(arrow reversed!)</text>
+    <line x1="160" y1="70" x2="430" y2="70" stroke="#7a1f12" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#cahr)"/>
+    <line x1="160" y1="155" x2="430" y2="155" stroke="#7a1f12" stroke-width="1.2" stroke-dasharray="5 4" marker-end="url(#cahr)"/>
+
+    <text x="470" y="26" fill="#57534a" font-style="italic">becomes F b → F a</text>
+    <circle cx="490" cy="70" r="6" fill="#14130f"/>  <text x="508" y="76">F a</text>
+    <circle cx="490" cy="155" r="6" fill="#14130f"/> <text x="508" y="161">F b</text>
+    <line x1="490" y1="145" x2="490" y2="80" stroke="#7a1f12" stroke-width="1.7" marker-end="url(#cahr)"/>
+    <text x="506" y="118" fill="#7a1f12">F b → F a</text>
+  </svg>
+  <p style="text-align:center;color:var(--ink-soft);font-size:.9rem;margin-top:0">
+    Same object map; the morphism comes out <strong>backwards</strong>.</p>
+
+  <h2>One typeclass, one flipped signature</h2>
+
+  <p>Compare them side by side — the only change is which side <code>f</code> wraps:</p>
+
+<pre><code>fmap      <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> f a <span class="tok-o">-&gt;</span> f b   <span class="tok-c">-- covariant   (Lesson 2)</span>
+contramap <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> f b <span class="tok-o">-&gt;</span> f a   <span class="tok-c">-- contravariant (here)</span></code></pre>
+
+  <p>Yukita names the class <code>Contra</code> and the method <code>pamf</code> (<code>fmap</code>
+  backwards); the standard library calls them <code>Contravariant</code> and <code>contramap</code>.<sup class="cite"><a href="#s1">1</a></sup>
+  The book's own contravariant Hom functor fixes the <em>output</em> <code>b</code> and varies the input —
+  it calls it <code>Moh</code> (Hom backwards); CTFP calls the same thing <code>Op</code>:<sup class="cite"><a href="#s1">1</a></sup><sup class="cite"><a href="#s2">2</a></sup></p>
+
+<pre><code><span class="tok-k">newtype</span> <span class="tok-t">Op</span> b a <span class="tok-o">=</span> <span class="tok-t">Op</span> (a <span class="tok-o">-&gt;</span> b)
+
+<span class="tok-k">instance</span> <span class="tok-t">Contravariant</span> (<span class="tok-t">Op</span> b) <span class="tok-k">where</span>
+  contramap f (<span class="tok-t">Op</span> g) <span class="tok-o">=</span> <span class="tok-t">Op</span> (g <span class="tok-o">.</span> f)   <span class="tok-c">-- f runs FIRST: pre-composition</span></code></pre>
+
+  <p>The book checks it in GHCi: <code>getHom (pamf (\x-&gt;x*x) (Moh (\x-&gt;x+1))) 10</code> gives
+  <code>101</code> — input <code>10</code> is <em>squared first</em> (100), then incremented (101).
+  Verified.<sup class="cite"><a href="#s1">1</a></sup></p>
+
+  <div class="callout law">
+    <span class="label">The laws — note the composition <em>flips</em></span>
+    <p><strong>Identity.</strong> <code>contramap id = id</code></p>
+    <p><strong>Composition (reversed).</strong> <code>contramap (g . f) = contramap f . contramap g</code>
+      — the order swaps, because you're mapping out of the opposite category.<sup class="cite"><a href="#s1">1</a></sup>
+      (Covariant kept the order; this one reverses it.)</p>
+  </div>
+
+  <h2>The everyday payoff: input adapters</h2>
+
+  <div class="callout bridge">
+    <span class="label">Covariant maps output · contravariant adapts input</span>
+    <p>The cleanest example is a <strong>predicate</strong> — a test that <em>consumes</em> an <code>a</code>:</p>
+<pre><code><span class="tok-k">newtype</span> <span class="tok-t">Predicate</span> a <span class="tok-o">=</span> <span class="tok-t">Predicate</span> (a <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>)
+<span class="tok-k">instance</span> <span class="tok-t">Contravariant</span> <span class="tok-t">Predicate</span> <span class="tok-k">where</span>
+  contramap f (<span class="tok-t">Predicate</span> p) <span class="tok-o">=</span> <span class="tok-t">Predicate</span> (p <span class="tok-o">.</span> f)
+
+<span class="tok-c">-- isEven :: Predicate Int   -- a test on Ints</span>
+<span class="tok-c">-- contramap length isEven :: Predicate String  -- now a test on Strings!</span></code></pre>
+    <p style="margin-top:.5rem">You <em>reuse</em> a test on <code>Int</code> as a test on <code>String</code>
+      by pre-processing the input with <code>length</code>. That's contravariance in daily code:</p>
+    <p><strong>comparators</strong> (<code>comparing fst</code>, Effect <code>Order.mapInput</code>) ·
+       <strong>predicates / filters</strong> · <strong>encoders &amp; serializers</strong> (pre-transform a
+       value before writing it) · <strong>event sinks / loggers</strong>.</p>
+    <p>And since <code>(-&gt;)</code> is contravariant in its input <em>and</em> covariant in its output, it is
+      a <a href="../reference/glossary.html#profunctor"><strong>profunctor</strong></a>:
+      <code>dimap f g h = g . h . f</code> — adapt the input with <code>f</code>, the output with
+      <code>g</code>. (That's the engine inside the lens library.)<sup class="cite"><a href="#s2">2</a></sup></p>
+  </div>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">Which is the type of <code>contramap</code>?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option"><code>(a -&gt; b) -&gt; f a -&gt; f b</code></button></li>
+      <li><button class="quiz-option"><code>(b -&gt; a) -&gt; f b -&gt; f a</code></button></li>
+      <li><button class="quiz-option"><code>(a -&gt; b) -&gt; f b -&gt; f a</code></button></li>
+      <li><button class="quiz-option"><code>(a -&gt; b) -&gt; f a -&gt; f a</code></button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="An a -&gt; b turns f b into f a — the wrapped sides are flipped relative to fmap. Option 1 is fmap itself."
+      data-wrong="It's (a -&gt; b) -&gt; f b -&gt; f a. The function still goes a -&gt; b, but it transforms f b into f a — the flip is on the wrapped sides."></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">A contravariant functor maps a morphism <code>a -&gt; b</code> to:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option"><code>F a -&gt; F b</code></button></li>
+      <li><button class="quiz-option"><code>F b -&gt; F a</code></button></li>
+      <li><button class="quiz-option"><code>F a -&gt; F a</code></button></li>
+      <li><button class="quiz-option"><code>F b -&gt; F b</code></button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Arrows reverse: a -&gt; b becomes F b -&gt; F a. (F a -&gt; F b would be an ordinary covariant functor.)"
+      data-wrong="Contravariant = arrows reversed, so a -&gt; b maps to F b -&gt; F a. F a -&gt; F b is the covariant case."></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">The contravariant composition law: <code>contramap (g . f)</code> equals…</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option"><code>contramap g . contramap f</code></button></li>
+      <li><button class="quiz-option"><code>contramap f . contramap g</code></button></li>
+      <li><button class="quiz-option"><code>contramap g . fmap f</code></button></li>
+      <li><button class="quiz-option"><code>fmap g . contramap f</code></button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="The order flips: contramap (g . f) = contramap f . contramap g. That reversal is the signature of contravariance."
+      data-wrong="It flips: contramap (g . f) = contramap f . contramap g (not g then f). The reversed order is the whole point."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 5 minutes · write your own contravariant functor</span>
+    <p>A <code>Sink</code> is something that <em>consumes</em> a value (a logger, a writer). Fill in the
+      one missing line so <code>contramap</code> adapts a <code>Sink</code> to accept a different input
+      type, then run it with <code>runghc</code>.</p>
+<pre><code><span class="tok-k">class</span> <span class="tok-t">Contravariant</span> f <span class="tok-k">where</span>
+  contramap <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> f b <span class="tok-o">-&gt;</span> f a
+
+<span class="tok-k">newtype</span> <span class="tok-t">Sink</span> a <span class="tok-o">=</span> <span class="tok-t">Sink</span> { runSink <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">IO</span> () }
+
+<span class="tok-k">instance</span> <span class="tok-t">Contravariant</span> <span class="tok-t">Sink</span> <span class="tok-k">where</span>
+  contramap f (<span class="tok-t">Sink</span> k) <span class="tok-o">=</span> <span class="tok-t">Sink</span> (<span class="tok-c">??? -- your one line</span>)
+
+<span class="tok-t">stringSink</span> <span class="tok-o">::</span> <span class="tok-t">Sink</span> <span class="tok-t">String</span>
+stringSink <span class="tok-o">=</span> <span class="tok-t">Sink</span> putStrLn
+
+<span class="tok-c">-- adapt a String-sink into an Int-sink by showing the Int first</span>
+intSink <span class="tok-o">::</span> <span class="tok-t">Sink</span> <span class="tok-t">Int</span>
+intSink <span class="tok-o">=</span> contramap show stringSink
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> runSink intSink <span class="tok-s">42</span>     <span class="tok-c">-- should print: 42</span></code></pre>
+    <p style="margin-bottom:0">Hint: it's a one-function composition, just like <code>Op</code> and
+      <code>Predicate</code>. Send me your line and I'll grade it on <code>runghc</code> against the laws.</p>
+  </div>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and ask the book</span>
+    <p><strong>Yukita §1.4</strong> (the <code>Moh</code>/<code>Contra</code> listing 1.2). Query it:</p>
+<pre><code>notebooklm ask <span class="tok-s">"explain the Moh contravariant Hom functor and pamf in Listing 1.2"</span></code></pre>
+    <p><strong>Complement:</strong> CTFP §1.8 "Functoriality"<sup class="cite"><a href="#s2">2</a></sup> —
+      local <code>src/content/1.8/functoriality.tex</code> — for the <code>Op</code> derivation, the
+      <em>profunctor</em>, and the full Hom-functor. Try its discussion of why <code>(-&gt;)</code> is a
+      profunctor, and bring me a question.</p>
+  </div>
+
+  <p class="ask-teacher">📣 The flip trips everyone up at first. If "why does composition reverse?" feels
+  slippery, ask me — I'll walk the opposite-category argument with you. Want the next step?
+  <strong>Profunctors</strong> and <code>dimap</code> unify both halves of <code>(-&gt;)</code>.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li id="s1">Shuichi Yukita, <em>Category Theory Using Haskell</em>, §1.4 "Functor and Contravariant
+        Functor", Listing 1.2 (<code>homfunctors.hs</code>: <code>Contra</code>/<code>pamf</code>/<code>Moh</code>)
+        — notebook <code>72491380</code> (NotebookLM).</li>
+      <li id="s2">Bartosz Milewski, <em>Category Theory for Programmers</em>, §1.8 "Functoriality"
+        (Covariant/Contravariant functors, <code>Op</code>, Profunctors, the Hom-functor) — local
+        <code>src/content/1.8/functoriality.tex</code>. Course refs:
+        <a href="../reference/contravariant.html">Contravariant card</a> ·
+        <a href="../reference/glossary.html#contravariant">glossary</a>.</li>
+    </ol>
+    <div class="nav-row">
+      <a href="0003-practice-quiz-functors-naturality.html">◂ Practice quiz</a>
+      <a href="0005-natural-transformations.html">Next ▸ Natural transformations (Part 1 capstone)</a>
+    </div>
+  </div>
+
+  <script src="../assets/quiz.js"></script>
+</main>
+</body>
+</html>

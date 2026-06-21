@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson 1 · The category you already know, in Haskell</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">Lesson 0001 · Part 1 · Foundations</p>
+    <h1>The category you already know — now in Haskell</h1>
+    <p class="subtitle">You can already think in objects, arrows, and composition. This lesson
+      hands that exact structure its four atoms of Haskell syntax — and shows the same shape
+      hiding in the code you ship.</p>
+    <div class="meta">
+      <span>~8 minutes</span>
+      <span>Win: read &amp; write <code>::</code> · <code>-&gt;</code> · <code>.</code> · <code>id</code></span>
+      <span>Source: CTFP §1.1</span>
+    </div>
+  </header>
+
+  <p>Here's the deal for this whole course. The <em>categorical</em> ideas are the part you already
+  hold — a <a href="../reference/glossary.html#category">category</a> is objects, arrows that
+  compose associatively, and an identity on each object. None of that is new to you. What's new is
+  <strong>Haskell</strong>: the lab bench where those ideas stop being diagrams and become code you
+  can run. So we start where the two meet most cleanly — and where you'll meet your first four pieces
+  of Haskell.</p>
+
+  <div class="callout aside">
+    <span class="label">The one category that matters most</span>
+    <p>Haskell's working category is <a href="../reference/glossary.html#hask"><em>Hask</em></a>:
+      <strong>types are the objects, functions are the arrows.</strong> Every abstraction later in
+      this course — functor, monoid, monad — is a structure <em>inside</em> this category. Get fluent
+      here and the rest has a home to live in.</p>
+  </div>
+
+  <h2>Four atoms of syntax</h2>
+
+  <p>Milewski opens the book with exactly this, in C, then Haskell.<sup class="cite"><a href="#s1">1</a></sup>
+  Watch how little there is to it. An arrow <code>A → B</code> — a function from type <code>A</code> to
+  type <code>B</code> — is written:</p>
+
+<pre><code>f <span class="tok-o">::</span> <span class="tok-t">A</span> <span class="tok-o">-&gt;</span> <span class="tok-t">B</span></code></pre>
+
+  <p>The <code>::</code> reads <em>"has the type of"</em>. You build a function type by dropping
+  <code>-&gt;</code> between two types. Now give it a partner and compose them:</p>
+
+<pre><code>f <span class="tok-o">::</span> <span class="tok-t">A</span> <span class="tok-o">-&gt;</span> <span class="tok-t">B</span>
+g <span class="tok-o">::</span> <span class="tok-t">B</span> <span class="tok-o">-&gt;</span> <span class="tok-t">C</span>
+
+g <span class="tok-o">.</span> f   <span class="tok-c">-- the composite, of type  A -&gt; C</span></code></pre>
+
+  <p>That <code>.</code> is <a href="../reference/glossary.html#composition">composition</a> — the
+  literal <code>g ∘ f</code> you know. It reads <strong>right-to-left: "g <em>after</em> f"</strong>,
+  exactly like the maths. f runs, its <code>B</code> feeds g, out comes a <code>C</code>.</p>
+
+  <p>And the identity arrow on every object is one polymorphic function from the Prelude:</p>
+
+<pre><code>id <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> a
+id x <span class="tok-o">=</span> x</code></pre>
+
+  <p>The lowercase <code>a</code> is the tell: <strong>Capitalised names are concrete types</strong>
+  (objects like <code>Int</code>), <strong>lowercase names are type variables</strong> — so
+  <code>a -&gt; a</code> is one arrow that exists on <em>every</em> object at once. That's polymorphism,
+  and it's why you write <code>id</code> only once.<sup class="cite"><a href="#s1">1</a></sup>
+  All four pieces live on a printable card.<sup class="cite"><a href="#s2">2</a></sup></p>
+
+  <h2>The two laws — your category axioms, verbatim</h2>
+
+  <div class="callout law">
+    <span class="label">Composition is a category</span>
+    <p><strong>Associativity.</strong> <code>h . (g . f) == (h . g) . f</code>. Grouping is noise; an
+      arrow from <code>A</code> to <code>D</code> is an arrow from <code>A</code> to <code>D</code>.</p>
+    <p><strong>Identity.</strong> <code>f . id == f</code> and <code>id . f == f</code>. Compose with
+      "do nothing" and you get the same arrow back.</p>
+  </div>
+
+  <p>You've proved these on a whiteboard. The only news is that in Haskell they are <em>code</em> you
+  could literally check. (Pseudo-code, strictly — equality of functions isn't decidable — but the laws
+  hold by construction.)<sup class="cite"><a href="#s1">1</a></sup></p>
+
+  <h2>Why this earns its keep — everyday code</h2>
+
+  <p>Priority one for you is sharper code in the languages you actually use. Here is the same category,
+  three syntaxes:</p>
+
+  <div class="callout bridge">
+    <span class="label">Same arrows, three dialects</span>
+    <p><strong>Haskell:</strong> &nbsp;<code>g . f</code> &nbsp;<span style="color:var(--ink-soft)">(right→left)</span></p>
+    <p><strong>TypeScript / Effect:</strong> &nbsp;<code>flow(f, g)</code> &nbsp;or&nbsp;
+       <code>pipe(x, f, g)</code> &nbsp;<span style="color:var(--ink-soft)">(left→right)</span></p>
+    <p><strong>Rust:</strong> &nbsp;<code>|x| g(f(x))</code>, &nbsp;or fused iterator adapters
+       <code>iter.map(f).map(g)</code></p>
+    <p style="margin-top:.6rem">When you reach for <code>pipe</code> in Effect, you are building a path in
+      a category. <code>id</code> is the <code>x =&gt; x</code> you pass to keep a combinator honest.
+      <strong>Associativity is the permission slip</strong> for every "extract these three pipeline
+      stages into one helper" refactor you've ever done — regrouping can't change behaviour, and now
+      you know <em>why</em> at the axiom level.</p>
+  </div>
+
+  <h2>Check yourself</h2>
+  <p>Answer from memory before clicking — the effort is the point.</p>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">Reading order: what does <code>g . f</code> do to an input?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Apply f first, then g</button></li>
+      <li><button class="quiz-option">Apply g first, then f</button></li>
+      <li><button class="quiz-option">Apply f and g together</button></li>
+      <li><button class="quiz-option">Apply g, dropping function f</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="“g after f”. The input meets f, and f's output feeds g — right-to-left, like g∘f."
+      data-wrong="It reads right-to-left: “g after f”. f runs first, then its result is handed to g."></div>
+  </div>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">In <code>id :: a -&gt; a</code>, what is the lowercase <code>a</code>?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">A type variable meaning any</button></li>
+      <li><button class="quiz-option">A specific concrete builtin type</button></li>
+      <li><button class="quiz-option">A runtime value, not type</button></li>
+      <li><button class="quiz-option">The identity function's internal name</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Lowercase ⇒ type variable. So a -&gt; a is one arrow living on every object — polymorphism."
+      data-wrong="Lowercase names are type variables. Capitalised names (Int, Bool) are the concrete types."></div>
+  </div>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">Which law lets you delete the parentheses in <code>h . (g . f)</code>?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Associativity of composition holds</button></li>
+      <li><button class="quiz-option">Identity element absorbs the composition</button></li>
+      <li><button class="quiz-option">Commutativity of the arrows</button></li>
+      <li><button class="quiz-option">Functor laws preserve structure</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Associativity: h . (g . f) == (h . g) . f, so the parentheses carry no information."
+      data-wrong="It's associativity. Note composition is NOT commutative — g . f generally ≠ f . g."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 3 minutes</span>
+    <p>Open <a href="https://play.haskell.org/" target="_blank" rel="noopener">play.haskell.org</a>
+      (browser GHC, no install) and paste this. Predict each line's output <em>first</em>, then run.</p>
+<pre><code><span class="tok-c">-- two arrows in Hask</span>
+double <span class="tok-o">::</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Int</span>
+double x <span class="tok-o">=</span> x <span class="tok-o">+</span> x
+
+label <span class="tok-o">::</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">String</span>
+label n <span class="tok-o">=</span> <span class="tok-s">"value="</span> <span class="tok-o">++</span> show n
+
+<span class="tok-c">-- their composite: label after double</span>
+pipeline <span class="tok-o">::</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">String</span>
+pipeline <span class="tok-o">=</span> label <span class="tok-o">.</span> double
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  putStrLn (pipeline <span class="tok-s">5</span>)                                <span class="tok-c">-- ?</span>
+  putStrLn ((label <span class="tok-o">.</span> id) <span class="tok-s">7</span>)                          <span class="tok-c">-- ? (id changes nothing)</span>
+  print (pipeline <span class="tok-s">5</span> <span class="tok-o">==</span> (label <span class="tok-o">.</span> id <span class="tok-o">.</span> double) <span class="tok-s">5</span>)   <span class="tok-c">-- ? (the identity law)</span></code></pre>
+    <p style="margin-bottom:0">The third line printing <code>True</code> is the identity law,
+      executed. Tell me your predictions and I'll confirm or unpack any surprise.</p>
+  </div>
+
+  <div class="source-pick">
+    <span class="label">Primary source — read this next</span>
+    <p><strong>CTFP §1.1, “Category: The Essence of Composition.”</strong> Milewski's own opening, six
+      pages, same ground at a gentler pace with the famous piggies-and-fireworks diagram. Local source:
+      <code>src/content/1.1/category-the-essence-of-composition.tex</code> ·
+      <a href="https://bartoszmilewski.com/2014/11/04/category-the-essence-of-composition/" target="_blank" rel="noopener">read online</a>.
+      Then try its <em>Challenges</em> 4–6 (“Is the web a category? Facebook? When is a graph a
+      category?”) — bring your answers and we'll grill them.</p>
+  </div>
+
+  <p class="ask-teacher">📣 I'm your teacher for this, not just a document. Stuck on a type error, want
+  the Effect/Rust bridge spelled out in real code, or curious why <code>.</code> is right-to-left when
+  <code>pipe</code> is left-to-right? Ask me right here.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li id="s1">Bartosz Milewski, <em>Category Theory for Programmers</em>, §1.1 — local
+        <code>src/content/1.1/category-the-essence-of-composition.tex</code>.</li>
+      <li id="s2">Course reference: <a href="../reference/haskell-notation.html">Haskell's notation for a
+        category</a> (printable card) · <a href="../reference/glossary.html">CT ⇄ Haskell glossary</a>.</li>
+    </ol>
+    <div class="nav-row">
+      <span></span>
+      <a href="#">Next ▸ Lesson 2: Types &amp; functions — when is a function really an arrow?</a>
+    </div>
+  </div>
+
+  <script src="../assets/quiz.js"></script>
+</main>
+</body>
+</html>

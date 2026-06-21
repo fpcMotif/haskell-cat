@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Practice · Functors &amp; Natural Transformations</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">Practice set · retrieval drill</p>
+    <h1>Functors &amp; Natural Transformations — practice</h1>
+    <p class="subtitle">Seven questions across Lessons 1–2 and today's deep-dive: <code>fmap</code>,
+      the Hom functor, <code>flatten</code> as a natural transformation, <code>iSort</code>, the
+      <code>Const</code> functor, and what makes an instance lawful. Answer from memory — the
+      effort is what builds retention.</p>
+    <div class="meta"><span>~5 minutes</span><span>Immediate feedback</span><span>Yukita §1.2–1.5 · CTFP §1.7</span></div>
+  </header>
+
+  <p>No peeking at the <a href="../reference/functor.html">functor card</a> until you've committed
+  to an answer. Spaced practice on already-seen material is exactly what converts fragile fluency
+  into durable storage.</p>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Practice · 1</div>
+    <p class="q-text">For the Hom functor <code>(-&gt;) r</code>, <code>fmap</code> is defined as:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Plain function composition, the (.)</button></li>
+      <li><button class="quiz-option">Plain function application, the ($)</button></li>
+      <li><button class="quiz-option">The polymorphic identity, the id</button></li>
+      <li><button class="quiz-option">The constant ignoring, the const</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="instance Functor ((->) r) where fmap = (.) — mapping over a function r->a with f::a->b just composes them into r->b."
+      data-wrong="It's composition: fmap = (.). Lifting f::a->b over g::r->a gives f . g :: r->b. (Verified: fmap (^2) (+1) $ 10 == 121.)"></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Practice · 2</div>
+    <p class="q-text"><code>flatten :: Tree a -&gt; [a]</code> is best described as:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">A functor map, like fmap</button></li>
+      <li><button class="quiz-option">A natural transformation between functors</button></li>
+      <li><button class="quiz-option">A monadic bind in disguise</button></li>
+      <li><button class="quiz-option">An Ord typeclass method only</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="It maps BETWEEN two functors (Tree ⇒ []), one component per type a, commuting with fmap — that's a natural transformation."
+      data-wrong="It changes the container (Tree→[]), so it's not fmap. It's a natural transformation Tree ⇒ [], since flatten . fmap f = map f . flatten."></div>
+  </div>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Practice · 3</div>
+    <p class="q-text"><code>iSort</code>'s naturality (<code>map f . iSort = iSort . map f</code>) holds only when <code>f</code> is:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Any monotone, order-preserving function</button></li>
+      <li><button class="quiz-option">Any total, always-terminating function</button></li>
+      <li><button class="quiz-option">Any pure, side-effect-free function</button></li>
+      <li><button class="quiz-option">Any injective, one-to-one function</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="The source is the Ord subcategory: morphisms must preserve order. Verified: holds for (*2), FAILS for negate."
+      data-wrong="Only monotone f. The functor's domain is the Ord category, whose morphisms preserve order. negate (non-monotone) breaks the square."></div>
+  </div>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Practice · 4</div>
+    <p class="q-text">The <code>Const</code> functor's <code>fmap</code>:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Ignores the function argument entirely</button></li>
+      <li><button class="quiz-option">Applies the function to contents</button></li>
+      <li><button class="quiz-option">Composes the function with id</button></li>
+      <li><button class="quiz-option">Reverses the function's input arrow</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="fmap _ (Const v) = Const v. It stores a c and ignores a, so there's nothing for f to act on — the categorical black hole Δc."
+      data-wrong="Const ignores its function: fmap _ (Const v) = Const v. It holds a c with no a inside, so f has nothing to touch."></div>
+  </div>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Practice · 5</div>
+    <p class="q-text">The book proves the <code>Tree</code> identity law <code>fmap id = id</code> using:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Structural induction over the tree</button></li>
+      <li><button class="quiz-option">Runtime testing with random inputs</button></li>
+      <li><button class="quiz-option">Compiler-checked totality of fmap</button></li>
+      <li><button class="quiz-option">Appeal to the Ord instance</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Equational reasoning + structural induction: base case Empty, inductive case Node using the hypotheses fmap id t1 = t1, fmap id t2 = t2."
+      data-wrong="By equational reasoning with structural induction over Empty / Node — the compiler never checks the laws, so you must prove (or test) them."></div>
+  </div>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Practice · 6</div>
+    <p class="q-text">To be a <code>Functor</code>, a type constructor must take:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Exactly one type argument</button></li>
+      <li><button class="quiz-option">Exactly two type arguments</button></li>
+      <li><button class="quiz-option">Zero type arguments only</button></li>
+      <li><button class="quiz-option">Several runtime value arguments</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Kind * -> * — one hole. That's why (->) r and Const c are made into functors by FIXING one of their two parameters first."
+      data-wrong="One type argument: kind * -> *. Two-parameter constructors like (->) and Const become functors only after fixing one parameter."></div>
+  </div>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Practice · 7</div>
+    <p class="q-text">The bogus <code>fmap _ _ = Nothing</code> for <code>Maybe</code> is unlawful because it breaks:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">The identity preservation law</button></li>
+      <li><button class="quiz-option">The composition preservation law</button></li>
+      <li><button class="quiz-option">The associativity of composition</button></li>
+      <li><button class="quiz-option">The commutativity of morphisms</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="fmap id (Just 5) = Nothing ≠ Just 5, so fmap id ≠ id — identity broken. (It happens to satisfy composition, which makes it a sneaky trap.)"
+      data-wrong="It breaks identity: fmap id (Just 5) = Nothing, not Just 5. So fmap id ≠ id. (CTFP §1.7, Challenge 1.)"></div>
+  </div>
+
+  <hr>
+  <p class="ask-teacher">📣 Missed one and want it unpacked, or want a harder set (composition-law proofs,
+  the contravariant Hom functor, writing your own lawful instance)? Ask me — I'll drill exactly the
+  gap. Every answer here is verified on <code>runghc</code> and cited to Yukita / CTFP.</p>
+
+  <div class="lesson-foot">
+    <div class="nav-row">
+      <a href="0002-functor-the-map-you-already-know.html">◂ Lesson 2: Functor &amp; fmap</a>
+      <a href="../reference/glossary.html">Glossary ▸</a>
+    </div>
+  </div>
+
+  <script src="../assets/quiz.js"></script>
+</main>
+</body>
+</html>

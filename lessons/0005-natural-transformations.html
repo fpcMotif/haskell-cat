@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson · Natural transformations — repackaging containers</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">Lesson 0005 · Part 1 · Capstone</p>
+    <h1>Natural transformations — repackaging one container into another</h1>
+    <p class="subtitle">You've already written three of these (<code>flatten</code>, <code>iSort</code>,
+      <code>safeHead</code>) without naming them. This lesson names the pattern — and reveals that in
+      Haskell, the hard law comes <em>for free</em>.</p>
+    <div class="meta">
+      <span>~9 minutes</span>
+      <span>Win: read &amp; write a natural transformation <code>F a -&gt; G a</code></span>
+      <span>Source: Yukita §1.6 · CTFP §1.10</span>
+    </div>
+  </header>
+
+  <p>Morphisms connect objects. Functors connect categories. <strong>Natural transformations connect
+  functors.</strong><sup class="cite"><a href="#s2">2</a></sup> That's the top of the Part 1 ladder, and
+  you've been climbing it already: <a href="0002-functor-the-map-you-already-know.html#"><code>flatten :: Tree a -&gt; [a]</code></a>
+  and <code>safeHead :: [a] -&gt; Maybe a</code> are both natural transformations. Time to see the
+  structure you've been using.</p>
+
+  <h2>A family of components</h2>
+
+  <p>Given two functors <code>F</code> and <code>G</code>, a natural transformation <code>α : F ⇒ G</code>
+  picks, for <em>every</em> type <code>a</code>, one morphism — its <a href="../reference/glossary.html#component">component</a>:</p>
+
+<pre><code>α_a <span class="tok-o">::</span> <span class="tok-t">F</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">G</span> a   <span class="tok-c">-- one per type a</span></code></pre>
+
+  <p>Yukita's Definition 1.9 states it exactly this way: a collection <code>{α_A : F A → G A}</code>
+  satisfying a commuting square.<sup class="cite"><a href="#s1">1</a></sup> And in Haskell that whole
+  family collapses into a single <strong>polymorphic function</strong>:<sup class="cite"><a href="#s2">2</a></sup></p>
+
+<pre><code>alpha <span class="tok-o">::</span> <span class="tok-k">forall</span> a<span class="tok-o">.</span> <span class="tok-t">F</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">G</span> a   <span class="tok-c">-- the forall is usually left implicit</span></code></pre>
+
+  <p>The book's first example is <code>safehead</code> (Listing 1.3) — the list functor ⇒
+  <code>Maybe</code>:<sup class="cite"><a href="#s1">1</a></sup></p>
+
+<pre><code>safeHead <span class="tok-o">::</span> [a] <span class="tok-o">-&gt;</span> <span class="tok-t">Maybe</span> a
+safeHead []    <span class="tok-o">=</span> <span class="tok-t">Nothing</span>
+safeHead (x<span class="tok-o">:</span>_) <span class="tok-o">=</span> <span class="tok-t">Just</span> x</code></pre>
+
+  <h2>The naturality square</h2>
+
+  <p>A functor also maps morphisms, so <code>α</code> must play nicely with them. For every
+  <code>f :: a -&gt; b</code>, there are two ways from <code>F a</code> to <code>G b</code> — and they must
+  agree:<sup class="cite"><a href="#s2">2</a></sup></p>
+
+  <svg viewBox="0 0 620 240" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="Naturality square: F a to G a to G b equals F a to F b to G b"
+       style="width:100%;max-width:520px;display:block;margin:0.4rem auto 0.2rem;font-family:var(--mono);font-size:15px">
+    <defs>
+      <marker id="na" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+      </marker>
+    </defs>
+    <text x="70"  y="50"  fill="#14130f">F a</text>
+    <text x="470" y="50"  fill="#14130f">G a</text>
+    <text x="70"  y="215" fill="#14130f">F b</text>
+    <text x="470" y="215" fill="#14130f">G b</text>
+    <!-- top: alpha_a -->
+    <line x1="110" y1="44" x2="460" y2="44" stroke="#7a1f12" stroke-width="1.6" marker-end="url(#na)"/>
+    <text x="240" y="34" fill="#7a1f12">α_a  (repackage)</text>
+    <!-- bottom: alpha_b -->
+    <line x1="110" y1="209" x2="460" y2="209" stroke="#7a1f12" stroke-width="1.6" marker-end="url(#na)"/>
+    <text x="240" y="229" fill="#7a1f12">α_b  (repackage)</text>
+    <!-- left: F f -->
+    <line x1="80" y1="60" x2="80" y2="195" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#na)"/>
+    <text x="20" y="135" fill="#1f4d6b">F f</text>
+    <!-- right: G f -->
+    <line x1="480" y1="60" x2="480" y2="195" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#na)"/>
+    <text x="495" y="135" fill="#1f4d6b">G f</text>
+  </svg>
+  <p style="text-align:center;color:var(--ink-soft);font-size:.92rem;margin-top:0">
+    <code>G f ∘ α_a = α_b ∘ F f</code>, i.e. &nbsp;<code>fmap f . alpha == alpha . fmap f</code></p>
+
+  <p>CTFP's mnemonic: a natural transformation <em>repackages</em> a container without touching the
+  items. The square says it doesn't matter whether you <strong>map the items first then repackage, or
+  repackage first then map</strong>. "One moves the eggs, the other boils them" — orthogonal.<sup class="cite"><a href="#s2">2</a></sup></p>
+
+  <h2>The payoff: in Haskell, naturality is <em>free</em></h2>
+
+  <div class="callout law">
+    <span class="label">Theorems for free</span>
+    <p>Here's the part that should make you sit up. Because Haskell polymorphism is
+      <em>parametric</em> — one formula for all types — <strong>any</strong> polymorphic function
+      <code>alpha :: forall a. F a -&gt; G a</code> <em>automatically</em> satisfies the naturality
+      condition. You never have to prove it.<sup class="cite"><a href="#s2">2</a></sup> The type alone
+      guarantees <code>fmap f . alpha == alpha . fmap f</code>.</p>
+  </div>
+
+  <p>So <code>safeHead</code>, <code>reverse :: [a] -&gt; [a]</code>, <code>concat :: [[a]] -&gt; [a]</code>,
+  and <code>maybeToList :: Maybe a -&gt; [a]</code> (which you'll write below) — every polymorphic
+  container-to-container function — is a natural transformation, gift-wrapped. Verified on
+  <code>runghc</code>:</p>
+
+<pre><code>(fmap toUpper <span class="tok-o">.</span> safeHead) <span class="tok-s">"hello"</span> <span class="tok-o">==</span> (safeHead <span class="tok-o">.</span> fmap toUpper) <span class="tok-s">"hello"</span>   <span class="tok-c">-- True</span>
+(map (<span class="tok-o">+</span><span class="tok-s">1</span>) <span class="tok-o">.</span> maybeToList) (<span class="tok-t">Just</span> <span class="tok-s">5</span>) <span class="tok-o">==</span> (maybeToList <span class="tok-o">.</span> fmap (<span class="tok-o">+</span><span class="tok-s">1</span>)) (<span class="tok-t">Just</span> <span class="tok-s">5</span>)  <span class="tok-c">-- True</span></code></pre>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge — container conversions</span>
+    <p>Every polymorphic <em>conversion between containers</em> you write is a natural transformation:
+       <code>Array.from</code> · <code>.toList()</code> · <code>Option.toArray</code> ·
+       <code>headOption</code> / <code>firstOrNull</code> · <code>NonEmpty → []</code> ·
+       <code>Either → Maybe</code>.</p>
+    <p>And free naturality is the guarantee that <code>xs.map(f).toArray()</code> equals
+       <code>xs.toArray().map(f)</code> — <em>always</em>, by the type. That's why you reorder a map and
+       a conversion without a second thought; now you know it's a theorem, not luck.</p>
+  </div>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">In Haskell, a natural transformation <code>α : F ⇒ G</code> is:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">A polymorphic function between functors</button></li>
+      <li><button class="quiz-option">A specific function defined on one type</button></li>
+      <li><button class="quiz-option">A typeclass method needing an instance</button></li>
+      <li><button class="quiz-option">A type constructor that takes two holes</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="alpha :: forall a. F a -&gt; G a — one parametric function standing for the whole family of components α_a."
+      data-wrong="It's a polymorphic function forall a. F a -&gt; G a — one formula covering every component α_a at once."></div>
+  </div>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">The naturality condition, in Haskell, reads:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option"><code>alpha . alpha == fmap f . fmap f</code></button></li>
+      <li><button class="quiz-option"><code>fmap alpha . f == f . fmap alpha</code></button></li>
+      <li><button class="quiz-option"><code>fmap f . alpha == alpha . fmap f</code></button></li>
+      <li><button class="quiz-option"><code>fmap f . fmap f == alpha . alpha</code></button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="fmap f . alpha == alpha . fmap f — map-then-repackage equals repackage-then-map. The square commutes."
+      data-wrong="It's fmap f . alpha == alpha . fmap f: mapping the items and repackaging the container commute."></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">Why is naturality automatic for any polymorphic <code>F a -&gt; G a</code> in Haskell?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">The compiler runtime-checks each call</button></li>
+      <li><button class="quiz-option">Parametricity gives theorems for free</button></li>
+      <li><button class="quiz-option">Typeclasses enforce it at compile-time</button></li>
+      <li><button class="quiz-option">Monads sequence the effects correctly</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Parametric polymorphism — one formula for all types — forces free equational theorems; naturality is one of them."
+      data-wrong="Parametricity (“theorems for free”): a single formula for all types is so constrained that naturality falls out automatically."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 4 minutes · CTFP Challenge 1</span>
+    <p>Define a natural transformation from <code>Maybe</code> to the list functor, then watch naturality
+      hold "for free." Fill the one line and run with <code>runghc</code>.</p>
+<pre><code><span class="tok-c">-- a natural transformation  Maybe ⇒ []</span>
+maybeToList <span class="tok-o">::</span> <span class="tok-t">Maybe</span> a <span class="tok-o">-&gt;</span> [a]
+maybeToList <span class="tok-t">Nothing</span>  <span class="tok-o">=</span> <span class="tok-c">???   -- your two lines</span>
+maybeToList (<span class="tok-t">Just</span> x) <span class="tok-o">=</span> <span class="tok-c">???</span>
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  print (map (<span class="tok-o">+</span><span class="tok-s">1</span>) (maybeToList (<span class="tok-t">Just</span> <span class="tok-s">5</span>)) <span class="tok-o">==</span> maybeToList (fmap (<span class="tok-o">+</span><span class="tok-s">1</span>) (<span class="tok-t">Just</span> <span class="tok-s">5</span>)))   <span class="tok-c">-- True?</span>
+  print (map (<span class="tok-o">+</span><span class="tok-s">1</span>) (maybeToList <span class="tok-t">Nothing</span>)  <span class="tok-o">==</span> maybeToList (fmap (<span class="tok-o">+</span><span class="tok-s">1</span>) (<span class="tok-t">Nothing</span> <span class="tok-o">::</span> <span class="tok-t">Maybe</span> <span class="tok-t">Int</span>)))</code></pre>
+    <p style="margin-bottom:0">Both lines should print <code>True</code> — and you didn't prove anything; the
+      polymorphic type did it for you. Send me your two lines and I'll grade on <code>runghc</code>.</p>
+  </div>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and ask the book</span>
+    <p><strong>Yukita §1.6 "Natural Transformations"</strong> (Definition 1.9, <code>safehead</code> Listing 1.3):</p>
+<pre><code>notebooklm ask <span class="tok-s">"state Definition 1.9 and show the naturality square"</span></code></pre>
+    <p><strong>Complement:</strong> CTFP §1.10 "Natural Transformations"<sup class="cite"><a href="#s2">2</a></sup> —
+      local <code>src/content/1.10/natural-transformations.tex</code>. It ends Part 1 and teases the
+      <strong>Yoneda lemma</strong> (the <code>Reader () → Maybe</code> example with exactly two
+      transformations, <code>dumb</code> and <code>obvious</code>).</p>
+  </div>
+
+  <p class="ask-teacher">📣 This closes Part 1 — you now have the full vocabulary: objects, morphisms,
+  functors, contravariant functors, and natural transformations. Want the bridge into Part 2? The
+  <code>Reader</code> NT teaser leads straight to <strong>Yoneda</strong>. Ask me.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li id="s1">Shuichi Yukita, <em>Category Theory Using Haskell</em>, §1.6 "Natural Transformations",
+        Definition 1.9, Listing 1.3 (<code>safehead.hs</code>) — notebook <code>72491380</code> (NotebookLM).</li>
+      <li id="s2">Bartosz Milewski, <em>Category Theory for Programmers</em>, §1.10 "Natural Transformations"
+        (components, naturality, theorems-for-free, functor category) — local
+        <code>src/content/1.10/natural-transformations.tex</code>. Course refs:
+        <a href="../reference/natural-transformations.html">NT card</a> ·
+        <a href="../reference/glossary.html#natural-transformation">glossary</a>.</li>
+    </ol>
+    <div class="nav-row">
+      <a href="0004-contravariant-functors-when-arrows-flip.html">◂ Lesson: Contravariant functors</a>
+      <a href="0006-the-yoneda-lemma.html">Next ▸ Part 2: The Yoneda lemma (the deep one)</a>
+    </div>
+  </div>
+
+  <script src="../assets/quiz.js"></script>
+</main>
+</body>
+</html>

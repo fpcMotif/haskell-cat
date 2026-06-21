@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cheat-sheet · Contravariant functors / contramap</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+  <header class="masthead">
+    <p class="eyebrow">Reference · printable card</p>
+    <h1>Contravariant functors &amp; <code>contramap</code></h1>
+    <p class="subtitle">A functor with the arrows reversed. Where <code>fmap</code> transforms a
+      value's <em>output</em>, <code>contramap</code> adapts its <em>input</em>.</p>
+    <div class="meta"><span>Pairs with lesson 0004</span><span>Yukita §1.4 · CTFP §1.8</span></div>
+  </header>
+
+  <div class="ref-grid">
+
+    <div class="ref-card">
+      <h4>Covariant vs contravariant</h4>
+      <p>The signatures differ only in which side gets wrapped:</p>
+<pre><code>fmap      <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> f a <span class="tok-o">-&gt;</span> f b
+contramap <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> f b <span class="tok-o">-&gt;</span> f a</code></pre>
+      <p>Note the <strong>flip</strong>: <code>a-&gt;b</code> turns <code>f b</code> into <code>f a</code>.</p>
+    </div>
+
+    <div class="ref-card">
+      <h4>The typeclass</h4>
+      <p>Yukita calls it <code>Contra</code>/<code>pamf</code>; the standard library calls it this:</p>
+<pre><code><span class="tok-k">class</span> <span class="tok-t">Contravariant</span> f <span class="tok-k">where</span>
+  contramap <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> f b <span class="tok-o">-&gt;</span> f a</code></pre>
+      <p>It's a functor from the <em>opposite</em> category.</p>
+    </div>
+
+    <div class="ref-card">
+      <h4>Contravariant Hom functor</h4>
+      <p>Fix the <em>output</em> <code>b</code>, vary the input. Yukita's <code>Moh</code>, CTFP's <code>Op</code>:</p>
+<pre><code><span class="tok-k">newtype</span> <span class="tok-t">Op</span> b a <span class="tok-o">=</span> <span class="tok-t">Op</span> (a <span class="tok-o">-&gt;</span> b)
+
+<span class="tok-k">instance</span> <span class="tok-t">Contravariant</span> (<span class="tok-t">Op</span> b) <span class="tok-k">where</span>
+  contramap f (<span class="tok-t">Op</span> g) <span class="tok-o">=</span> <span class="tok-t">Op</span> (g <span class="tok-o">.</span> f)  <span class="tok-c">-- PRE-compose</span></code></pre>
+      <p>= <code>flip (.)</code>. (Book: <code>...10 == 101</code>.)</p>
+    </div>
+
+    <div class="ref-card">
+      <h4>The everyday one: <code>Predicate</code></h4>
+      <p>A test on <code>a</code>. <code>contramap</code> pre-processes the input.</p>
+<pre><code><span class="tok-k">newtype</span> <span class="tok-t">Predicate</span> a <span class="tok-o">=</span> <span class="tok-t">Predicate</span> (a <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>)
+<span class="tok-k">instance</span> <span class="tok-t">Contravariant</span> <span class="tok-t">Predicate</span> <span class="tok-k">where</span>
+  contramap f (<span class="tok-t">Predicate</span> p) <span class="tok-o">=</span> <span class="tok-t">Predicate</span> (p <span class="tok-o">.</span> f)
+<span class="tok-c">-- isEven :: Predicate Int</span>
+<span class="tok-c">-- contramap length isEven :: Predicate String</span></code></pre>
+    </div>
+
+  </div>
+
+  <div class="callout law">
+    <span class="label">The laws — note the flipped composition</span>
+    <p><strong>Identity.</strong> <code>contramap id = id</code></p>
+    <p><strong>Composition (reversed!).</strong> <code>contramap (g . f) = contramap f . contramap g</code>
+      &nbsp;— the order flips, because you're mapping out of the opposite category.</p>
+  </div>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge — input adapters</span>
+    <p><strong>Covariant <code>fmap</code></strong> = transform the <em>output</em> (every <code>.map</code>).</p>
+    <p><strong>Contravariant <code>contramap</code></strong> = adapt the <em>input</em>: comparators
+      (<code>comparing</code>, Effect <code>Order.mapInput</code>), predicates/filters, encoders/serializers
+      (pre-transform before writing), event sinks.</p>
+    <p>And <code>(-&gt;)</code> is contravariant in its input + covariant in its output = a
+      <strong>profunctor</strong> (<code>dimap f g h = g . h . f</code>).</p>
+  </div>
+
+  <p class="ask-teacher">Ask the book: <code>notebooklm ask "show the Moh contravariant Hom functor in Listing 1.2"</code>.
+  Anything unclear — ask me.</p>
+</main>
+</body>
+</html>

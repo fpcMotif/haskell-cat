@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cheat-sheet · The Yoneda Lemma</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+  <header class="masthead">
+    <p class="eyebrow">Reference · printable card</p>
+    <h1>The Yoneda lemma</h1>
+    <p class="subtitle">Natural transformations out of a hom-functor are exactly the elements of a
+      container. A value and "everything you can do to it" are the same information.</p>
+    <div class="meta"><span>Pairs with lesson 0006</span><span>Yukita §7.3 · CTFP §2.5</span></div>
+  </header>
+
+  <div class="ref-grid">
+
+    <div class="ref-card">
+      <h4>The statement</h4>
+      <p>For a functor <code>F</code> and a fixed object <code>a</code>:</p>
+<pre><code>Nat( <span class="tok-t">C</span>(a,-), <span class="tok-t">F</span> )  ≅  <span class="tok-t">F</span> a</code></pre>
+      <p>Natural transformations from the hom-functor <code>C(a,-)</code> to <code>F</code> ⟷ elements
+        of <code>F a</code>.</p>
+    </div>
+
+    <div class="ref-card">
+      <h4>In Haskell</h4>
+      <p>The hom-functor <code>C(a,-)</code> is the reader <code>(a -&gt;)</code>:</p>
+<pre><code>(<span class="tok-k">forall</span> b<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> f b)  ≅  f a</code></pre>
+      <p>A polymorphic function ≅ a data structure. Needs <code>RankNTypes</code>.</p>
+    </div>
+
+    <div class="ref-card">
+      <h4>The bijection (both ways)</h4>
+      <p>Yukita's <code>factory</code>/<code>unbox</code> (CTFP's <code>psi</code>/<code>phi</code>):</p>
+<pre><code><span class="tok-c">-- value -&gt; nat transf</span>
+factory <span class="tok-o">::</span> <span class="tok-t">Functor</span> f <span class="tok-o">=&gt;</span> f a
+        <span class="tok-o">-&gt;</span> (<span class="tok-k">forall</span> b<span class="tok-o">.</span> (a<span class="tok-o">-&gt;</span>b) <span class="tok-o">-&gt;</span> f b)
+factory fa h <span class="tok-o">=</span> fmap h fa
+
+<span class="tok-c">-- nat transf -&gt; value (feed it id!)</span>
+unbox <span class="tok-o">::</span> (<span class="tok-k">forall</span> b<span class="tok-o">.</span> (a<span class="tok-o">-&gt;</span>b) <span class="tok-o">-&gt;</span> f b) <span class="tok-o">-&gt;</span> f a
+unbox t <span class="tok-o">=</span> t id</code></pre>
+    </div>
+
+    <div class="ref-card">
+      <h4>CPS = Yoneda for Identity</h4>
+      <p>Set <code>F = Identity</code> and you get continuation-passing style:</p>
+<pre><code>(<span class="tok-k">forall</span> r<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> r)  ≅  a</code></pre>
+      <p>"A value = give me a handler and I'll call it." Callbacks, Church encoding.</p>
+    </div>
+
+  </div>
+
+  <div class="callout law">
+    <span class="label">The one idea</span>
+    <p>A natural transformation out of <code>(a -&gt;)</code> is <strong>completely determined by its value
+      at <code>id</code></strong>. So the whole infinite family of functions carries exactly as much
+      information as one element of <code>f a</code>. <code>unbox t = t id</code> reads that element off;
+      <code>factory</code> spreads it back out via <code>fmap</code>. They are inverse.</p>
+  </div>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge</span>
+    <p><strong>CPS / callbacks:</strong> <code>(a -&gt; r) -&gt; r</code> carries the same info as <code>a</code>
+      — that's why an async value and "a function you hand a continuation to" are interchangeable.</p>
+    <p><strong>Church encoding:</strong> data as its own fold. <strong>van Laarhoven lenses:</strong> a field is
+      encoded as a polymorphic function — Yoneda is why that's lossless.</p>
+  </div>
+
+  <p class="ask-teacher">Ask the book: <code>notebooklm ask "state Theorem 7.3 and show factory/unbox in Listing 7.5"</code>.
+  Co-Yoneda (contravariant): <code>(forall x. (x -&gt; a) -&gt; f x) ≅ f a</code>.</p>
+</main>
+</body>
+</html>

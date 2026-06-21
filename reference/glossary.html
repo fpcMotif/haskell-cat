@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glossary · Category Theory ⇄ Haskell</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+  <header class="masthead">
+    <p class="eyebrow">Reference · authoritative</p>
+    <h1>Glossary: Category Theory ⇄ Haskell</h1>
+    <p class="subtitle">The shared vocabulary for this course. Every lesson uses these exact words.
+      Three columns of meaning per term: the <em>categorical</em> idea, its <em>Haskell</em> skin,
+      and where it shows up in <em>everyday code</em>.</p>
+    <div class="meta"><span>Grows each lesson</span><span>Last touched: lesson 1</span></div>
+  </header>
+
+  <p>You already hold the categorical column comfortably. This glossary's job is to nail the
+  middle and right columns to it, so the words stay stable as the course climbs toward
+  Yoneda and adjunctions.</p>
+
+  <dl class="glossary">
+
+    <dt id="category">Category</dt>
+    <dd><strong>CT:</strong> a collection of <a href="#object">objects</a> and
+      <a href="#morphism">morphisms</a> between them, with associative
+      <a href="#composition">composition</a> and an <a href="#identity">identity</a> on each object.
+      <strong>Haskell:</strong> the working category is <em class="term">Hask</em> — types are objects,
+      functions are morphisms. <strong>Everyday:</strong> any setting where things compose and there's
+      a "do nothing" — pipelines, middleware chains, transformations.</dd>
+
+    <dt id="object">Object</dt>
+    <dd><strong>CT:</strong> a dot; you may only know it by its arrows, never its insides.
+      <strong>Haskell:</strong> a <em class="term">type</em> (<code>Int</code>, <code>String</code>,
+      <code>Bool</code>). <strong>Everyday:</strong> a type / interface — known by what you can do
+      <em>to</em> and <em>with</em> it, not its fields.</dd>
+
+    <dt id="morphism">Morphism (arrow)</dt>
+    <dd><strong>CT:</strong> a directed arrow <code>A → B</code>; composes end-to-end.
+      <strong>Haskell:</strong> a <em class="term">function</em>, written <code>f :: A -> B</code>.
+      <strong>Everyday:</strong> a pure function / a transform from one type to another.</dd>
+
+    <dt id="composition">Composition</dt>
+    <dd><strong>CT:</strong> given <code>f : A → B</code> and <code>g : B → C</code>, the arrow
+      <code>g ∘ f : A → C</code>. Read right-to-left: "g <em>after</em> f".
+      <strong>Haskell:</strong> the <code>.</code> operator — <code>g . f</code>.
+      <strong>Everyday:</strong> <code>pipe</code>/<code>flow</code> in Effect/fp-ts (left-to-right),
+      <code>compose</code> in lodash/Ramda, chained iterator adapters in Rust.</dd>
+
+    <dt id="identity">Identity</dt>
+    <dd><strong>CT:</strong> for each object <code>A</code>, an arrow <code>id<sub>A</sub> : A → A</code>
+      that changes nothing under composition. <strong>Haskell:</strong> <code>id :: a -> a</code>;
+      <code>id x = x</code> (polymorphic, in the Prelude). <strong>Everyday:</strong> the
+      <code>x => x</code> you pass to keep a higher-order function honest; the neutral element.</dd>
+
+    <dt id="associativity">Associativity (composition law)</dt>
+    <dd><strong>CT:</strong> <code>h ∘ (g ∘ f) = (h ∘ g) ∘ f</code> — grouping doesn't matter, so
+      parentheses are noise. <strong>Haskell:</strong> <code>h . (g . f) == (h . g) . f</code>.
+      <strong>Everyday:</strong> why you can refactor a pipeline by regrouping stages without
+      changing behaviour.</dd>
+
+    <dt id="hask"><em>Hask</em></dt>
+    <dd><strong>CT/Haskell:</strong> the (idealised) category of Haskell types and functions —
+      the lab bench. Objects = types, morphisms = functions, <code>.</code> = composition,
+      <code>id</code> = identity. Caveats (<code>undefined</code>/bottom) exist but are ignored at
+      this altitude.</dd>
+
+    <dt id="type-sig">Type signature <code>::</code></dt>
+    <dd><strong>Haskell:</strong> "<code>::</code>" reads "<em>has the type of</em>". A function type
+      is built by putting <code>-></code> between types: <code>f :: A -> B</code>. Concrete types are
+      Capitalised; <code>lowercase</code> names are type <em class="term">variables</em> (polymorphism).</dd>
+
+    <dt id="functor">Functor</dt>
+    <dd><strong>CT:</strong> a structure-preserving map between categories — it maps objects to
+      objects and morphisms to morphisms, preserving <a href="#identity">identity</a> and
+      <a href="#composition">composition</a> (<code>F id = id</code>, <code>F(g∘f) = F g ∘ F f</code>).
+      <strong>Haskell:</strong> an <a href="#endofunctor">endofunctor</a> on <a href="#hask">Hask</a> —
+      a <a href="#type-constructor">type constructor</a> <code>f</code> with an
+      <a href="#fmap"><code>fmap</code></a>. <strong>Everyday:</strong> anything with a lawful
+      <code>.map</code> — arrays, <code>Option</code>/<code>Maybe</code>, <code>Promise</code>,
+      Effect, Rust <code>Iterator</code>/<code>Result</code>.</dd>
+
+    <dt id="endofunctor">Endofunctor</dt>
+    <dd><strong>CT:</strong> a functor from a category to <em>itself</em>.
+      <strong>Haskell:</strong> the only kind of functor you write — every Haskell <code>Functor</code>
+      maps <a href="#hask">Hask</a> back into Hask (types→types, functions→functions). "Functor" in
+      programming almost always means endofunctor.</dd>
+
+    <dt id="type-constructor">Type constructor</dt>
+    <dd><strong>Haskell:</strong> a type with a "hole" — <code>Maybe</code>, <code>[]</code>,
+      <code>Tree</code> — that becomes a real type only once given an argument (<code>Maybe Int</code>).
+      It is the functor's <em>object map</em>: it sends a type <code>a</code> to a type <code>f a</code>.
+      <strong>Everyday:</strong> a generic container/wrapper — <code>Array&lt;T&gt;</code>,
+      <code>Option&lt;T&gt;</code>, <code>Promise&lt;T&gt;</code>.</dd>
+
+    <dt id="kind">Kind</dt>
+    <dd><strong>Haskell:</strong> "the type of a type." A plain type like <code>Int</code> has kind
+      <code>*</code>; a one-hole type constructor like <code>Maybe</code> has kind
+      <code>* -&gt; *</code>. A <a href="#functor">Functor</a>'s <code>f</code> must have kind
+      <code>* -&gt; *</code>.</dd>
+
+    <dt id="fmap"><code>fmap</code></dt>
+    <dd><strong>Haskell:</strong> the functor's <em>morphism map</em>:
+      <code>fmap :: (a -&gt; b) -&gt; f a -&gt; f b</code>. It <em>lifts</em> a plain function
+      <code>a -&gt; b</code> to work on the wrapped type <code>f a</code>, leaving the structure
+      intact. The <code>Functor</code> typeclass is just "has an <code>fmap</code>".
+      <strong>Everyday:</strong> <code>.map</code> / <code>Option.map</code> / <code>Effect.map</code>.</dd>
+
+    <dt id="functor-laws">Functor laws</dt>
+    <dd><strong>Both:</strong> <code>fmap id = id</code> (preserve identity) and
+      <code>fmap (g . f) = fmap g . fmap f</code> (preserve composition). Same two axioms you met
+      for a <a href="#category">category</a>, now demanded of <code>fmap</code>.
+      <strong>Everyday:</strong> the composition law is exactly what makes
+      <code>xs.map(f).map(g)</code> ≡ <code>xs.map(x =&gt; g(f(x)))</code> a safe refactor (map fusion).</dd>
+
+    <dt id="opposite-category">Opposite category <code>C<sup>op</sup></code></dt>
+    <dd><strong>CT:</strong> the same objects as <code>C</code> but every arrow reversed
+      (<code>f : a → b</code> becomes <code>f : b → a</code>). The home of contravariance: a
+      <a href="#contravariant">contravariant functor</a> on <code>C</code> is just an ordinary functor
+      out of <code>C<sup>op</sup></code>.</dd>
+
+    <dt id="contravariant">Contravariant functor</dt>
+    <dd><strong>CT:</strong> a functor that <em>reverses</em> arrows — a morphism <code>a → b</code> is
+      mapped to <code>F b → F a</code>. Equivalently, a covariant functor from
+      <a href="#opposite-category"><code>C<sup>op</sup></code></a>. <strong>Haskell:</strong> a type
+      constructor with a <a href="#contramap"><code>contramap</code></a> (Yukita: <code>Contra</code>/<code>pamf</code>).
+      <strong>Everyday:</strong> anything that <em>consumes</em> its type — predicates, comparators,
+      encoders, event sinks.</dd>
+
+    <dt id="contramap"><code>contramap</code></dt>
+    <dd><strong>Haskell:</strong> <code>contramap :: (a -&gt; b) -&gt; f b -&gt; f a</code> — adapts the
+      <em>input</em> side by pre-composition. Where <a href="#fmap"><code>fmap</code></a> transforms a
+      value's output, <code>contramap</code> transforms what it accepts. Laws: <code>contramap id = id</code>
+      and (flipped) <code>contramap (g . f) = contramap f . contramap g</code>.
+      <strong>Everyday:</strong> <code>comparing</code>, Effect <code>Order.mapInput</code> /
+      <code>Predicate.contramap</code>.</dd>
+
+    <dt id="op-hom">Contravariant Hom functor <code>Op</code> / <code>Moh</code></dt>
+    <dd><strong>Both:</strong> fix the <em>output</em> of <code>(-&gt;)</code> and vary the input —
+      <code>newtype Op b a = Op (a -&gt; b)</code>, with <code>contramap f (Op g) = Op (g . f)</code>
+      (= <code>flip (.)</code>). Yukita names it <code>Moh</code> (Hom backwards).</dd>
+
+    <dt id="profunctor">Profunctor</dt>
+    <dd><strong>CT:</strong> a functor <code>C<sup>op</sup> × D → Set</code> — <a href="#contravariant">contravariant</a>
+      in its first argument, <a href="#functor">covariant</a> in its second. <strong>Haskell:</strong> the
+      function arrow <code>(-&gt;)</code> itself, via <code>dimap f g h = g . h . f</code>. The full
+      <a href="#op-hom">Hom-functor</a> <code>C(a,b)</code> is the canonical example.</dd>
+
+    <dt id="natural-transformation">Natural transformation <code>α : F ⇒ G</code></dt>
+    <dd><strong>CT:</strong> a mapping between two <a href="#functor">functors</a> <code>F, G : C → D</code> —
+      a family of <a href="#component">components</a> <code>α_a : F a → G a</code> (one per object) obeying
+      the <a href="#naturality">naturality condition</a>. <strong>Haskell:</strong> a polymorphic function
+      <code>alpha :: forall a. F a -&gt; G a</code>. <strong>Everyday:</strong> a structure-preserving
+      container conversion — <code>safeHead</code>, <code>toList</code>, <code>headOption</code>,
+      <code>Either→Maybe</code>. "Repackage the container without touching the items."</dd>
+
+    <dt id="component">Component (of a natural transformation)</dt>
+    <dd><strong>CT:</strong> the single morphism <code>α_a : F a → G a</code> that <code>α</code> picks at
+      object <code>a</code>. A natural transformation <em>is</em> its family of components.</dd>
+
+    <dt id="naturality">Naturality condition</dt>
+    <dd><strong>Both:</strong> for every <code>f : a → b</code>, &nbsp;<code>G f ∘ α_a = α_b ∘ F f</code>
+      — in Haskell, <code>fmap f . alpha = alpha . fmap f</code>. The square commutes: mapping then
+      repackaging equals repackaging then mapping.</dd>
+
+    <dt id="theorems-for-free">Theorems for free / parametricity</dt>
+    <dd><strong>Haskell:</strong> a parametrically polymorphic function must use "one formula for all
+      types," which forces it to obey strong free equational theorems. The headline consequence:
+      <em>any</em> polymorphic <code>F a -&gt; G a</code> automatically satisfies
+      <a href="#naturality">naturality</a> — you get it for free, no proof.</dd>
+
+    <dt id="functor-category">Functor category <code>[C, D]</code></dt>
+    <dd><strong>CT:</strong> objects are <a href="#functor">functors</a> <code>C → D</code>; morphisms are
+      <a href="#natural-transformation">natural transformations</a> between them (composed component-wise).
+      A <a href="#natural-isomorphism">natural isomorphism</a> is an iso in this category.</dd>
+
+    <dt id="natural-isomorphism">Natural isomorphism</dt>
+    <dd><strong>CT:</strong> a natural transformation whose every component is invertible. Two functors that
+      are naturally isomorphic are "essentially the same."</dd>
+
+    <dt id="hom-functor-cov">Hom-functor (covariant) <code>C(a,-)</code></dt>
+    <dd><strong>CT:</strong> fixes a source object <code>a</code> and maps each <code>x</code> to the set of
+      morphisms <code>C(a, x)</code>; acts on a morphism by post-composition.
+      <strong>Haskell:</strong> the reader functor <code>(a -&gt;)</code> — <code>fmap = (.)</code>. The
+      starting point of <a href="#yoneda">Yoneda</a>.</dd>
+
+    <dt id="representable">Representable functor</dt>
+    <dd><strong>CT:</strong> a Set-valued functor that is naturally isomorphic to a
+      <a href="#hom-functor-cov">hom-functor</a> <code>C(a,-)</code>. <a href="#yoneda">Yoneda</a> says every
+      Set-valued functor is reachable from a hom-functor by a (possibly lossy) natural transformation;
+      the representable ones are the lossless ones.</dd>
+
+    <dt id="yoneda">Yoneda lemma</dt>
+    <dd><strong>CT:</strong> <code>Nat(C(a,-), F) ≅ F a</code> — natural transformations from the
+      <a href="#hom-functor-cov">hom-functor</a> to any functor <code>F</code> are in one-to-one
+      correspondence with elements of <code>F a</code>; the NT is fixed by its value at <code>id<sub>a</sub></code>.
+      <strong>Haskell:</strong> <code>(forall b. (a -&gt; b) -&gt; f b) ≅ f a</code>, witnessed by
+      <code>factory fa h = fmap h fa</code> and <code>unbox t = t id</code> (inverse). <strong>Everyday:</strong>
+      see <a href="#cps">CPS</a>.</dd>
+
+    <dt id="cps">CPS / continuation-passing style</dt>
+    <dd><strong>Both:</strong> <a href="#yoneda">Yoneda</a> for the identity functor —
+      <code>(forall r. (a -&gt; r) -&gt; r) ≅ a</code>. A value is interchangeable with "give me a handler
+      (continuation) and I'll call it." <strong>Everyday:</strong> callbacks, async, Church encoding.</dd>
+
+    <dt id="co-yoneda">Co-Yoneda (contravariant)</dt>
+    <dd><strong>Both:</strong> Yoneda in the opposite category — fix the <em>target</em> of the hom-functor:
+      <code>Nat(C(-,a), F) ≅ F a</code>, in Haskell <code>(forall x. (x -&gt; a) -&gt; f x) ≅ f a</code>.</dd>
+
+  </dl>
+
+  <p class="ask-teacher">Spot a term used loosely in a lesson, or want one added? Ask me — I keep this file
+  honest and it's the single source of vocabulary for the whole course.</p>
+</main>
+</body>
+</html>

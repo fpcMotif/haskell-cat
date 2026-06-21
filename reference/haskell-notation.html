@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cheat-sheet · Haskell's notation for a category</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+  <header class="masthead">
+    <p class="eyebrow">Reference · printable card</p>
+    <h1>Haskell's notation for a category</h1>
+    <p class="subtitle">The four atoms of syntax you need before anything else — each one is a
+      category concept you already know, wearing Haskell clothes.</p>
+    <div class="meta"><span>Pairs with lesson 0001</span><span>See also: glossary</span></div>
+  </header>
+
+  <div class="ref-grid">
+
+    <div class="ref-card">
+      <h4><code>::</code> — "has the type of"</h4>
+      <p>Attaches a type to a name. A function type is two types joined by <code>-&gt;</code>.</p>
+<pre><code><span class="tok-c">-- "f has the type: A to B"</span>
+f <span class="tok-o">::</span> <span class="tok-t">A</span> <span class="tok-o">-&gt;</span> <span class="tok-t">B</span></code></pre>
+      <p>An arrow <code>A → B</code> in a category.</p>
+    </div>
+
+    <div class="ref-card">
+      <h4><code>.</code> — composition</h4>
+      <p>The <code>g . f</code> operator: "g <em>after</em> f". Right-to-left, like <code>∘</code>.</p>
+<pre><code>f <span class="tok-o">::</span> <span class="tok-t">A</span> <span class="tok-o">-&gt;</span> <span class="tok-t">B</span>
+g <span class="tok-o">::</span> <span class="tok-t">B</span> <span class="tok-o">-&gt;</span> <span class="tok-t">C</span>
+g <span class="tok-o">.</span> f <span class="tok-o">::</span> <span class="tok-t">A</span> <span class="tok-o">-&gt;</span> <span class="tok-t">C</span></code></pre>
+      <p>Categorical composition <code>g ∘ f</code>.</p>
+    </div>
+
+    <div class="ref-card">
+      <h4><code>id</code> — identity</h4>
+      <p>Returns its argument untouched. Polymorphic, lives in the Prelude.</p>
+<pre><code>id <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> a
+id x <span class="tok-o">=</span> x</code></pre>
+      <p>The identity arrow <code>id<sub>A</sub></code> on every object.</p>
+    </div>
+
+    <div class="ref-card">
+      <h4>names &amp; case</h4>
+      <p>Capitalised = a concrete type (an object). lowercase = a type variable (any object).</p>
+<pre><code><span class="tok-t">Int</span>, <span class="tok-t">Bool</span>   <span class="tok-c">-- concrete types</span>
+a, b, c    <span class="tok-c">-- type variables</span>
+id <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> a <span class="tok-c">-- works for ALL a</span></code></pre>
+      <p>Polymorphism = one arrow, every object.</p>
+    </div>
+
+  </div>
+
+  <div class="callout law">
+    <span class="label">The two laws every category obeys</span>
+    <p><strong>Associativity.</strong> <code>h . (g . f) == (h . g) . f</code> — regroup freely,
+      parentheses are noise.</p>
+    <p><strong>Identity.</strong> <code>f . id == f</code> &nbsp;and&nbsp; <code>id . f == f</code> —
+      composing with "do nothing" gives back the same arrow.</p>
+  </div>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge</span>
+    <p><strong>Haskell</strong> <code>g . f</code> &nbsp;(right→left) &nbsp;≡&nbsp;
+       <strong>Effect / fp-ts</strong> <code>flow(f, g)</code> or <code>pipe(x, f, g)</code> (left→right)
+       &nbsp;≡&nbsp; <strong>Rust</strong> <code>x.into_iter().map(f).map(g)</code> fused, or
+       <code>|x| g(f(x))</code>.</p>
+    <p>Same category, three syntaxes. The only real difference is reading direction.</p>
+  </div>
+
+  <p class="ask-teacher">Print this card. When a later lesson uses <code>.</code>, <code>id</code>, or
+  <code>::</code>, it means exactly what's here. Anything unclear — ask me.</p>
+</main>
+</body>
+</html>

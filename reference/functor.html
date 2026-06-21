@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cheat-sheet · Functor / fmap in Haskell</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+  <header class="masthead">
+    <p class="eyebrow">Reference · printable card</p>
+    <h1>Functor &amp; <code>fmap</code></h1>
+    <p class="subtitle">The structure-preserving map you already know from category theory —
+      as one typeclass and one function in Haskell.</p>
+    <div class="meta"><span>Pairs with lesson 0002</span><span>Yukita §1.4 · CTFP §1.7</span></div>
+  </header>
+
+  <div class="ref-grid">
+
+    <div class="ref-card">
+      <h4>The typeclass</h4>
+      <p>A functor is any type constructor <code>f</code> (kind <code>* -&gt; *</code>) that has an <code>fmap</code>.</p>
+<pre><code><span class="tok-k">class</span> <span class="tok-t">Functor</span> f <span class="tok-k">where</span>
+  fmap <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> f a <span class="tok-o">-&gt;</span> f b</code></pre>
+      <p>Object map = <code>f</code>; morphism map = <code>fmap</code>.</p>
+    </div>
+
+    <div class="ref-card">
+      <h4>Two parts of a functor</h4>
+      <p><strong>Objects:</strong> the type constructor sends type <code>a</code> ↦ <code>f a</code>.</p>
+      <p><strong>Morphisms:</strong> <code>fmap</code> sends <code>a -&gt; b</code> ↦ <code>f a -&gt; f b</code>.</p>
+<pre><code><span class="tok-c">-- "lift" a -&gt; b into the context f</span>
+fmap (<span class="tok-o">+</span><span class="tok-s">1</span>) (<span class="tok-t">Just</span> <span class="tok-s">5</span>)  <span class="tok-o">==</span>  <span class="tok-t">Just</span> <span class="tok-s">6</span>
+fmap (<span class="tok-o">+</span><span class="tok-s">1</span>) [<span class="tok-s">1</span>,<span class="tok-s">2</span>,<span class="tok-s">3</span>]  <span class="tok-o">==</span>  [<span class="tok-s">2</span>,<span class="tok-s">3</span>,<span class="tok-s">4</span>]</code></pre>
+    </div>
+
+    <div class="ref-card">
+      <h4><code>Maybe</code> instance (Prelude)</h4>
+      <p>Two constructors → two cases. <code>Nothing</code> passes through; <code>Just</code> applies <code>f</code>.</p>
+<pre><code><span class="tok-k">instance</span> <span class="tok-t">Functor</span> <span class="tok-t">Maybe</span> <span class="tok-k">where</span>
+  fmap _ <span class="tok-t">Nothing</span>  <span class="tok-o">=</span> <span class="tok-t">Nothing</span>
+  fmap f (<span class="tok-t">Just</span> x) <span class="tok-o">=</span> <span class="tok-t">Just</span> (f x)</code></pre>
+    </div>
+
+    <div class="ref-card">
+      <h4><code>Tree</code> instance (Yukita 1.1)</h4>
+      <p>Your own functor: map the node, recurse into both subtrees. Shape preserved.</p>
+<pre><code><span class="tok-k">data</span> <span class="tok-t">Tree</span> a <span class="tok-o">=</span> <span class="tok-t">Empty</span>
+            <span class="tok-o">|</span> <span class="tok-t">Node</span> a (<span class="tok-t">Tree</span> a) (<span class="tok-t">Tree</span> a)
+
+<span class="tok-k">instance</span> <span class="tok-t">Functor</span> <span class="tok-t">Tree</span> <span class="tok-k">where</span>
+  fmap _ <span class="tok-t">Empty</span>        <span class="tok-o">=</span> <span class="tok-t">Empty</span>
+  fmap f (<span class="tok-t">Node</span> x l r) <span class="tok-o">=</span>
+    <span class="tok-t">Node</span> (f x) (fmap f l) (fmap f r)</code></pre>
+    </div>
+
+  </div>
+
+  <div class="callout law">
+    <span class="label">The two functor laws (= the category axioms, again)</span>
+    <p><strong>Identity.</strong> <code>fmap id = id</code> — mapping "do nothing" does nothing.</p>
+    <p><strong>Composition.</strong> <code>fmap (g . f) = fmap g . fmap f</code> — mapping a pipeline
+      = piping the maps. <em>An instance that breaks these is not a functor.</em></p>
+  </div>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge</span>
+    <p><strong>Haskell</strong> <code>fmap f x</code> &nbsp;≡&nbsp; <strong>TS/Effect</strong>
+       <code>Array.map</code>, <code>Option.map(x, f)</code>, <code>Effect.map(eff, f)</code>
+       &nbsp;≡&nbsp; <strong>Rust</strong> <code>opt.map(f)</code>, <code>res.map(f)</code>,
+       <code>iter.map(f)</code>.</p>
+    <p>Every <code>.map</code> you've written is a functor's morphism map. The composition law is
+      why <code>xs.map(f).map(g)</code> can fuse to <code>xs.map(x =&gt; g(f(x)))</code>.</p>
+  </div>
+
+  <p class="ask-teacher">Want the book's own words? Ask the notebook:
+  <code>notebooklm ask "show the Maybe and Tree fmap from §1.4"</code>. Anything unclear — ask me.</p>
+</main>
+</body>
+</html>
