@@ -1,0 +1,86 @@
+% =====================================================================
+%  naturality.tex
+%  A natural transformation  alpha : F => G  — definition + the
+%  commuting "naturality square", drawn with tikz-cd.
+%
+%  Build:   pdflatex naturality.tex
+%      or:  xelatex  naturality.tex
+%      or:  lualatex naturality.tex
+%  Needs:   tikz-cd, amsmath, amssymb, xcolor  (standard in TeX Live / MiKTeX)
+%
+%  Palette matches the .typ and .html siblings:
+%    brick = the alpha components (the repackaging)
+%    slate = F f / G f           (the functors acting on a morphism)
+% =====================================================================
+\documentclass[11pt]{article}
+
+\usepackage{amsmath, amssymb}
+\usepackage[dvipsnames]{xcolor} % load BEFORE tikz-cd (which pulls in xcolor) to avoid an option clash
+\usepackage{tikz-cd}
+\usepackage[a5paper, margin=2cm]{geometry}
+\usepackage{parskip}
+
+\definecolor{brick}{HTML}{7A1F12}   % alpha components — the repackaging
+\definecolor{slate}{HTML}{1F4D6B}   % F f / G f        — the functors acting
+\definecolor{ink}{HTML}{14130F}
+\color{ink}
+
+% shorthands so the diagram reads like the maths
+\newcommand{\F}{\mathsf{F}}
+\newcommand{\G}{\mathsf{G}}
+\newcommand{\To}{\Rightarrow}
+\newcommand{\nt}{\alpha}
+
+\begin{document}
+
+\begin{center}
+  {\Large\bfseries Natural transformation}\\[2pt]
+  {\itshape a mapping between functors}\\[4pt]
+  $\nt : \F \To \G$
+\end{center}
+
+\section*{Definition}
+
+For two functors $\F,\G : \mathcal{C} \to \mathcal{D}$, a
+\emph{natural transformation} $\nt : \F \To \G$ is a family of morphisms
+of $\mathcal{D}$ — one \emph{component} for each object $a$ of
+$\mathcal{C}$:
+\[
+  \nt_a : \F a \longrightarrow \G a .
+\]
+
+\section*{The naturality square}
+
+The components are not arbitrary. For \emph{every} morphism
+$f : a \to b$ of $\mathcal{C}$, the following square must commute:
+\[
+\begin{tikzcd}[row sep=huge, column sep=huge]
+  \F a
+    \arrow[r, "{\color{brick}\nt_a}", brick]
+    \arrow[d, "{\color{slate}\F f}"', slate]
+  & \G a
+    \arrow[d, "{\color{slate}\G f}", slate] \\
+  \F b
+    \arrow[r, "{\color{brick}\nt_b}"', brick]
+  & \G b
+\end{tikzcd}
+\]
+
+\noindent ``Commutes'' means the two routes from $\F a$ to $\G b$ agree:
+\[
+  \G f \circ \nt_a \;=\; \nt_b \circ \F f .
+\]
+Repackage first then act ($\G f \circ \nt_a$), or act first then
+repackage ($\nt_b \circ \F f$) — same result. ``Move the eggs, or boil
+them.''
+
+\section*{In Haskell}
+
+A natural transformation is just a polymorphic function. \texttt{fmap}
+plays the role of both $\F f$ and $\G f$, and \emph{parametricity} makes
+the square hold for free — you never prove it:
+\[
+  \texttt{fmap f .\ alpha} \;=\; \texttt{alpha .\ fmap f}.
+\]
+
+\end{document}

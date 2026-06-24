@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson · Traversals — one tweak from a lens, now focusing many</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">Lesson 0008 · Part 2 · Optics</p>
+    <h1>Traversals — one tweak from a lens, now focusing <em>many</em></h1>
+    <p class="subtitle">A lens (0007) was <code>forall f. Functor f =&gt; (a -&gt; f a) -&gt; (s -&gt; f s)</code> —
+      exactly one target. Strengthen one word, <code>Functor</code> → <code>Applicative</code>, and the very same
+      shape now focuses <em>zero, one, or many</em> targets at once. That is a traversal.</p>
+    <div class="meta">
+      <span>~11 minutes</span>
+      <span>Win: read &amp; write a traversal, modify &amp; collect many targets, compose with <code>.</code></span>
+      <span>Source: Typeclassopedia · Control.Lens</span>
+    </div>
+  </header>
+
+  <p>In 0007 the whole magic of a lens was: it's <em>one</em> polymorphic value, and you choose what it does by
+  choosing the functor <code>f</code>. A whole <strong>family of optics — lens, traversal, getter, setter,
+  fold — is that same shape <code>(a -&gt; f a) -&gt; (s -&gt; f s)</code>, varying only how much power you demand
+  of <code>f</code></strong>. (Prisms and isos are optics too, but they sit <em>outside</em> this shape — they
+  take a profunctor encoding, which is a later lesson.) Turn the dial up from <code>Functor</code> to
+  <code>Applicative</code> and you get a traversal.</p>
+
+  <svg viewBox="0 0 620 210" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="A dial: requiring Functor of f gives a Lens (one target); requiring Applicative gives a Traversal (zero or more targets)"
+       style="width:100%;max-width:560px;display:block;margin:0.5rem auto 0.2rem;font-family:var(--mono);font-size:13px">
+    <defs>
+      <marker id="ta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+      </marker>
+    </defs>
+    <text x="310" y="24" fill="#57534a" text-anchor="middle" font-size="12">how much power do you demand of f ?</text>
+    <line x1="80" y1="50" x2="540" y2="50" stroke="#57534a" stroke-width="1.4" marker-end="url(#ta)"/>
+    <!-- stop 1: Functor / Lens -->
+    <circle cx="170" cy="50" r="5" fill="#7a1f12"/>
+    <text x="170" y="80" fill="#7a1f12" text-anchor="middle" font-size="13">Functor f</text>
+    <text x="170" y="100" fill="#14130f" text-anchor="middle" font-size="13">= Lens</text>
+    <text x="170" y="122" fill="#57534a" text-anchor="middle" font-size="12">exactly ONE target</text>
+    <text x="170" y="138" fill="#57534a" text-anchor="middle" font-size="12">fmap rebuilds the one</text>
+    <!-- stop 2: Applicative / Traversal -->
+    <circle cx="430" cy="50" r="5" fill="#7a1f12"/>
+    <text x="430" y="80" fill="#7a1f12" text-anchor="middle" font-size="13">Applicative f</text>
+    <text x="430" y="100" fill="#14130f" text-anchor="middle" font-size="13">= Traversal</text>
+    <text x="430" y="122" fill="#57534a" text-anchor="middle" font-size="12">ZERO · ONE · MANY targets</text>
+    <text x="430" y="138" fill="#57534a" text-anchor="middle" font-size="12">pure = none, &lt;*&gt; = combine</text>
+    <text x="310" y="178" fill="#1f4d6b" text-anchor="middle" font-size="12">(turn it down to Const/Identity and you also get Getter · Setter · Fold — later)</text>
+    <text x="310" y="197" fill="#57534a" text-anchor="middle" font-size="11.5">Same shape every time. Only the constraint on f changes.</text>
+  </svg>
+
+  <h2>The type: change one word</h2>
+
+  <p>Set the two side by side. Nothing moves except the constraint:</p>
+
+<pre><code><span class="tok-k">type</span> <span class="tok-t">Lens</span>      s a <span class="tok-o">=</span> <span class="tok-k">forall</span> f<span class="tok-o">.</span> <span class="tok-t">Functor</span>     f <span class="tok-o">=&gt;</span> (a <span class="tok-o">-&gt;</span> f a) <span class="tok-o">-&gt;</span> (s <span class="tok-o">-&gt;</span> f s)
+<span class="tok-k">type</span> <span class="tok-t">Traversal</span> s a <span class="tok-o">=</span> <span class="tok-k">forall</span> f<span class="tok-o">.</span> <span class="tok-t">Applicative</span> f <span class="tok-o">=&gt;</span> (a <span class="tok-o">-&gt;</span> f a) <span class="tok-o">-&gt;</span> (s <span class="tok-o">-&gt;</span> f s)</code></pre>
+
+  <p>Why does that one word buy "many"? Because <code>Functor</code>'s only tool is <code>fmap</code>, which can
+  transform the result of <em>one</em> effectful visit. To visit several parts and reassemble the whole, you must
+  <strong>combine independent effectful results</strong> — and that is exactly what
+  <code>Applicative</code> adds:</p>
+
+<pre><code>pure  <span class="tok-o">::</span> <span class="tok-t">Applicative</span> f <span class="tok-o">=&gt;</span> a <span class="tok-o">-&gt;</span> f a              <span class="tok-c">-- handle ZERO targets (nothing to visit)</span>
+(<span class="tok-o">&lt;*&gt;</span>) <span class="tok-o">::</span> <span class="tok-t">Applicative</span> f <span class="tok-o">=&gt;</span> f (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> f a <span class="tok-o">-&gt;</span> f b  <span class="tok-c">-- combine MANY independent effects</span></code></pre>
+
+  <h2>The canonical traversal: <code>both</code></h2>
+
+  <p>A traversal onto <em>both</em> elements of a homogeneous pair. Read the body slowly — it's the heart of
+  every traversal:</p>
+
+<pre><code>both <span class="tok-o">::</span> <span class="tok-t">Traversal</span> (a, a) a
+both k (x, y) <span class="tok-o">=</span> (,) <span class="tok-o">&lt;$&gt;</span> k x <span class="tok-o">&lt;*&gt;</span> k y
+<span class="tok-c">--   &lt;$&gt; is infix fmap (from 0002); &lt;*&gt; is applicative apply.  (,) :: a -&gt; a -&gt; (a,a)</span>
+<span class="tok-c">--   (,) &lt;$&gt; k x   ==  fmap (,) (k x)   visits the first  → f (a -&gt; (a,a))</span>
+<span class="tok-c">--           &lt;*&gt; k y                     visits the second, applies → f (a,a)</span></code></pre>
+
+  <p>That <code>&lt;*&gt;</code> is the whole story: it takes the effect of visiting <code>x</code> and the
+  <em>independent</em> effect of visiting <code>y</code> and fuses them into a single rebuilt pair. A plain
+  <code>Functor</code> has no way to fuse two effects — hence one target only. And the standard-library
+  <code>traverse</code> is <em>already</em> a traversal over any container:</p>
+
+<pre><code>each <span class="tok-o">::</span> <span class="tok-t">Traversal</span> [a] a
+each <span class="tok-o">=</span> traverse   <span class="tok-c">-- traverse, specialized to lists (b = a): (a -&gt; f a) -&gt; [a] -&gt; f [a]  ✓ same shape</span></code></pre>
+
+  <h2>The same combinators, leveled up</h2>
+
+  <p>Here's the elegant part. The combinators from the lens lesson <strong>still work</strong> — because the
+  functors they pick (<code>Identity</code>, <code>Const</code>) are <em>also</em> applicatives. You change
+  nothing but the type:</p>
+
+<pre><code><span class="tok-c">-- modify EVERY target. Same body as the lens version (Identity is Applicative); only the type widened.</span>
+over <span class="tok-o">::</span> <span class="tok-t">Traversal</span> s a <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> a) <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> s
+over t k s <span class="tok-o">=</span> runIdentity (t (<span class="tok-t">Identity</span> <span class="tok-o">.</span> k) s)
+
+<span class="tok-c">-- view picked ONE target with Const a; a traversal may have many, so collect them ALL.</span>
+<span class="tok-c">-- Const [a] is Applicative because the list [a] is a Monoid: pure = Const [], (&lt;*&gt;) = (++)   (see callout)</span>
+toListOf <span class="tok-o">::</span> <span class="tok-t">Traversal</span> s a <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> [a]
+toListOf t s <span class="tok-o">=</span> getConst (t (\a <span class="tok-o">-&gt;</span> <span class="tok-t">Const</span> [a]) s)</code></pre>
+
+  <div class="callout law">
+    <span class="label">The Const trick, generalized from 0007</span>
+    <p>One shape, the operation chosen by the functor you instantiate — now with Applicatives:</p>
+<pre><code>f <span class="tok-o">=</span> <span class="tok-t">Identity</span>     <span class="tok-o">-&gt;</span> over      <span class="tok-c">-- transparent: every modify flows through</span>
+f <span class="tok-o">=</span> <span class="tok-t">Const</span> [a]    <span class="tok-o">-&gt;</span> toListOf  <span class="tok-c">-- accumulate each target via the list Monoid</span>
+<span class="tok-c">-- (view from 0007 is GONE: a traversal isn't guaranteed exactly one target.)</span></code></pre>
+    <p>In 0007, <code>view</code> used <code>Const a</code> as a mere <em>Functor</em> — fmap a no-op, one value
+      leaks out. A traversal asks <code>Const</code> to also be an <em>Applicative</em>, and the only way a
+      <code>Const m</code> can be one is if <code>m</code> is a <strong>Monoid</strong> — whose
+      <code>mempty</code>/<code>mappend</code> are precisely "zero targets" and "combine targets." The monoid
+      <em>is</em> the many-ness.</p>
+    <p>(The real <code>lens</code> library still gives you a <em>partial</em> reader —
+      <code>preview</code> / <code>^?</code> <code>:: Traversal s a -&gt; s -&gt; Maybe a</code>, the first target
+      if any. It's the <em>total</em> one-value <code>view</code> that's gone, not all reading.)</p>
+  </div>
+
+  <h2>Composition: still just <code>.</code></h2>
+
+  <p>Traversals compose with a plain dot, exactly like lenses, and they compose <em>with</em> lenses too. The rule
+  is simple: <strong>the stronger constraint wins</strong>. A lens works for any functor (so certainly for any
+  applicative); a traversal needs an applicative; so <code>lens . traversal</code> and
+  <code>traversal . traversal</code> are both traversals. Nest them and you focus many-within-many:</p>
+
+<pre><code>over (each <span class="tok-o">.</span> both) (<span class="tok-o">+</span><span class="tok-s">1</span>) [(<span class="tok-s">1</span>,<span class="tok-s">2</span>), (<span class="tok-s">3</span>,<span class="tok-s">4</span>)]      <span class="tok-c">-- [(2,3),(4,5)]   bump every Int in every pair</span>
+toListOf (each <span class="tok-o">.</span> both) [(<span class="tok-s">1</span>,<span class="tok-s">2</span>), (<span class="tok-s">3</span>,<span class="tok-s">4</span>)]    <span class="tok-c">-- [1,2,3,4]       flatten every target out</span></code></pre>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge — "do it to all of them"</span>
+    <p>A traversal is the categorical name for the "map/update/collect over a focused selection" you reach for
+      constantly:</p>
+    <p>• <strong>Effect / TS:</strong> <code>@effect/Optic</code>'s <code>Traversal</code> (and
+      <code>forEach</code>) — <code>Optic.modify</code> over a traversal hits every target; the same
+      <code>.compose</code> chains a lens into a traversal. • <strong>Validation:</strong>
+      <code>traverse</code> with the <em>validation</em> applicative is how you check every field and
+      <em>accumulate all the errors</em> instead of failing on the first — that's the <code>&lt;*&gt;</code>
+      "combine independent effects" again. • <strong>Rust:</strong> <code>iter_mut().for_each(...)</code> is
+      <code>over each</code>; <code>iter().collect()</code> is <code>toListOf</code>. • <strong>Redux/Immer:</strong>
+      updating every item in a normalized slice is <code>over (each . someLens)</code>.</p>
+    <p>The win you can now <em>explain</em>: one optic, built by composing small ones with <code>.</code>, reaches
+      and rewrites an arbitrary set of leaves in a nested structure — because applicative effects compose.</p>
+  </div>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">What single change turns a <code>Lens</code> into a <code>Traversal</code>?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Require <code>Applicative f</code> in place of <code>Functor f</code></button></li>
+      <li><button class="quiz-option">Return a <code>Maybe</code> instead of the whole value</button></li>
+      <li><button class="quiz-option">Swap the order of the getter and the setter</button></li>
+      <li><button class="quiz-option">Add one more type parameter to the optic</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Exactly — only the constraint changes: forall f. Applicative f =&gt; (a -&gt; f a) -&gt; (s -&gt; f s). Same shape, stronger f, many targets."
+      data-wrong="Only the constraint changes: Functor becomes Applicative, giving forall f. Applicative f =&gt; (a -&gt; f a) -&gt; (s -&gt; f s). Same shape, many targets."></div>
+  </div>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">Why does focusing many targets need <code>Applicative</code>, not just <code>Functor</code>?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option"><code>Functor</code> has no instance for pairs or lists</button></li>
+      <li><button class="quiz-option"><code>pure</code> rewrites the structure safely in place</button></li>
+      <li><button class="quiz-option"><code>&lt;*&gt;</code> fuses many independent effects into one</button></li>
+      <li><button class="quiz-option">Applicative makes the optic a class method</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right: fmap touches one value; &lt;*&gt; combines the independent effects of visiting many parts, and pure covers the zero-target case."
+      data-wrong="It's &lt;*&gt;: fmap touches one value, but combining the independent effects of many visits needs &lt;*&gt; (and pure for the zero-target case)."></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">Why does <code>view</code> become <code>toListOf</code> for a traversal?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option"><code>view</code> works too, returning the first hit</button></li>
+      <li><button class="quiz-option">A traversal may have zero or many targets</button></li>
+      <li><button class="quiz-option">Traversals are write-only, so reads need it</button></li>
+      <li><button class="quiz-option"><code>Const</code> is not a functor, only a monoid</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Yes — there may be 0, 1, or many targets, so you collect a list. Const [a] accumulates them through the list Monoid; one value won't do."
+      data-wrong="A traversal can hit 0, 1, or many targets, so you collect a list: Const [a] accumulates them via the list Monoid. A single value won't do."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 5 minutes · write one traversal, watch it scale</span>
+    <p>The one <code>both</code> line is written out below so the program runs as-is — cover it, write it from
+      memory, then check. No local <code>runghc</code> on this box — paste the whole thing into
+      <a href="https://play.haskell.org/">play.haskell.org</a> and hit Run.</p>
+<pre><code><span class="tok-o">{-# LANGUAGE RankNTypes #-}</span>
+<span class="tok-k">import</span> <span class="tok-t">Data.Functor.Const</span>    (<span class="tok-t">Const</span>(<span class="tok-o">..</span>))
+<span class="tok-k">import</span> <span class="tok-t">Data.Functor.Identity</span> (<span class="tok-t">Identity</span>(<span class="tok-o">..</span>))
+
+<span class="tok-k">type</span> <span class="tok-t">Traversal</span> s a <span class="tok-o">=</span> <span class="tok-k">forall</span> f<span class="tok-o">.</span> <span class="tok-t">Applicative</span> f <span class="tok-o">=&gt;</span> (a <span class="tok-o">-&gt;</span> f a) <span class="tok-o">-&gt;</span> (s <span class="tok-o">-&gt;</span> f s)
+
+over <span class="tok-o">::</span> <span class="tok-t">Traversal</span> s a <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> a) <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> s
+over t k s <span class="tok-o">=</span> runIdentity (t (<span class="tok-t">Identity</span> <span class="tok-o">.</span> k) s)
+
+toListOf <span class="tok-o">::</span> <span class="tok-t">Traversal</span> s a <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> [a]
+toListOf t s <span class="tok-o">=</span> getConst (t (\a <span class="tok-o">-&gt;</span> <span class="tok-t">Const</span> [a]) s)
+
+each <span class="tok-o">::</span> <span class="tok-t">Traversal</span> [a] a
+each <span class="tok-o">=</span> traverse
+
+both <span class="tok-o">::</span> <span class="tok-t">Traversal</span> (a, a) a
+both k (x, y) <span class="tok-o">=</span> (,) <span class="tok-o">&lt;$&gt;</span> k x <span class="tok-o">&lt;*&gt;</span> k y   <span class="tok-c">-- try it yourself first: rebuild the pair from two visits</span>
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  print (over both (<span class="tok-o">+</span><span class="tok-s">1</span>) (<span class="tok-s">10</span>, <span class="tok-s">20</span>))                 <span class="tok-c">-- (11,21)</span>
+  print (toListOf both (<span class="tok-s">10</span>, <span class="tok-s">20</span>))                  <span class="tok-c">-- [10,20]</span>
+  print (over (each <span class="tok-o">.</span> both) (<span class="tok-o">+</span><span class="tok-s">1</span>) [(<span class="tok-s">1</span>,<span class="tok-s">2</span>), (<span class="tok-s">3</span>,<span class="tok-s">4</span>)])   <span class="tok-c">-- [(2,3),(4,5)]</span>
+  print (toListOf (each <span class="tok-o">.</span> both) [(<span class="tok-s">1</span>,<span class="tok-s">2</span>), (<span class="tok-s">3</span>,<span class="tok-s">4</span>)])    <span class="tok-c">-- [1,2,3,4]</span></code></pre>
+    <p style="margin-bottom:0">One line written, and it already modifies many targets <em>and</em> composes into a
+      nested traversal. Send me your <code>both</code> line and I'll check it on
+      <a href="https://play.haskell.org/">play.haskell.org</a>.</p>
+  </div>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and a note on the spine</span>
+    <p><strong>Typeclassopedia</strong> (HaskellWiki)<sup class="cite"><a href="#s1">1</a></sup> — the canonical map
+      of <code>Functor → Applicative → Monad → Traversable</code>, with the exact signatures and laws for
+      <code>pure</code>, <code>&lt;*&gt;</code>, and <code>traverse</code>. Read the Applicative and Traversable
+      sections.</p>
+    <p><strong>The optic encoding</strong> is <code>Control.Lens</code>'s<sup class="cite"><a href="#s2">2</a></sup>:
+      <code>Traversal = forall f. Applicative f =&gt; (a -&gt; f b) -&gt; (s -&gt; f t)</code> — van Laarhoven's
+      shape from 0007 with the constraint turned up.</p>
+    <p><strong>Note on the spine:</strong> the local CTFP copy (Parts 1–3 in <code>src/content/</code>) doesn't
+      include the Applicative/Traversable chapters, so this lesson builds on your own ladder —
+      <a href="0002-functor-the-map-you-already-know.html">Functor (0002)</a>,
+      <a href="0005-natural-transformations.html">NTs (0005)</a>,
+      <a href="0007-lenses-are-natural-transformations.html">Lens (0007)</a> — rather than a CTFP section. Want a
+      second voice on <code>Applicative</code>?</p>
+<pre><code>notebooklm ask <span class="tok-s">"how does the book introduce Applicative and traverse, with code?"</span></code></pre>
+  </div>
+
+  <p class="ask-teacher">📣 You've now seen the optic dial: <code>Functor</code> → one target,
+  <code>Applicative</code> → many. Next stop, the other axis — <strong>Prisms</strong>: optics for <em>sum</em>
+  types, where the target might not be there at all (the dual of a lens, <code>match :: s -&gt; Maybe a</code> /
+  <code>build :: a -&gt; s</code>). They need a different shape than <code>(a -&gt; f a) -&gt; (s -&gt; f s)</code>,
+  which is why they get their own lesson. Ask me — or send your <code>both</code> line first.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li id="s1">Brent Yorgey et al., <em>Typeclassopedia</em> (HaskellWiki),
+        <a href="https://wiki.haskell.org/Typeclassopedia">wiki.haskell.org/Typeclassopedia</a> — the
+        <code>Applicative</code> (<code>pure</code>, <code>&lt;*&gt;</code>) and <code>Traversable</code>
+        (<code>traverse</code>) sections, signatures and laws. The academic origin of <code>traverse</code> is
+        McBride &amp; Paterson, <em>"Applicative Programming with Effects"</em> (2008).</li>
+      <li id="s2">Edward Kmett, <em>lens</em> library — <code>Control.Lens.Traversal</code>; the van Laarhoven
+        traversal <code>forall f. Applicative f =&gt; (a -&gt; f b) -&gt; (s -&gt; f t)</code> generalizing the
+        lens of <a href="0007-lenses-are-natural-transformations.html">Lesson 0007</a>. Course refs:
+        <a href="../reference/natural-transformations.html">NT card</a> ·
+        <a href="../reference/glossary.html">glossary</a>.</li>
+    </ol>
+    <div class="nav-row">
+      <a href="0007-lenses-are-natural-transformations.html">◂ Lesson: Lenses are natural transformations</a>
+      <a href="0005-natural-transformations.html">Revisit ▸ Natural transformations</a>
+    </div>
+  </div>
+
+  <script src="../assets/quiz.js"></script>
+</main>
+</body>
+</html>

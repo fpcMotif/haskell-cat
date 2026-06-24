@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Dive · Basic Notions of Natural Transformations — Series Overview</title>
+<link rel="stylesheet" href="../../assets/lesson.css">
+<script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']]},svg:{fontCache:'global'}};</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">DEEP DIVE 0008 · SERIES OVERVIEW · NATURAL TRANSFORMATIONS</p>
+    <h1>Basic Notions of Natural Transformations — Deep Dives</h1>
+    <p class="subtitle"><em>One does not understand a phenomenon until one has seen it appear, unbidden, in a domain where one was not looking for it. We have ten rooms. They will look like ten subjects. They are not ten subjects — they are one observation, photographed from ten angles.</em></p>
+    <div class="meta">
+      <span>~18 minutes</span>
+      <span>Win: hold the whole corridor in one glance — ten rooms, six threads, one moral</span>
+      <span>Source: cross-room map (not in Yukita; CTFP + standard external refs)</span>
+    </div>
+  </header>
+
+  <h2>A cross-room overview</h2>
+
+  <p>The ten rooms ahead will look like ten subjects — linear algebra, group schemes, type theory, characteristic-$p$ arithmetic, homology, differential geometry, the theory of monads, symplectic geometry, Galois theory, and parametric polymorphism. They are not ten subjects. They are <strong>one observation, photographed from ten angles</strong>. The observation is this: the interesting maps in mathematics are the ones that <em>do not depend on the coordinates</em>, and "does not depend on the coordinates" has an exact technical meaning — <strong>a square commutes</strong>. That is a natural transformation. Everything below is commentary.</p>
+
+  <p>The keystone room (Room 10) states the whole identity in the open: a parametric type is a functor $F$, a polymorphic term is a natural transformation $\eta : F \Rightarrow G$, and the free theorem you read off its type is naturality written out — for every $f : X \to Y$, the square commutes:</p>
+
+  <svg viewBox="0 0 560 300" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="The keystone naturality square: F X to G X by eta X, F X to F Y by F f, G X to G Y by G f, F Y to G Y by eta Y; the square commutes."
+       style="width:100%;max-width:560px;display:block;margin:0.6rem auto 0.2rem;font-family:var(--mono);font-size:14px">
+    <defs>
+      <marker id="na" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+      </marker>
+    </defs>
+    <!-- corners -->
+    <text x="110" y="70" fill="#14130f" text-anchor="middle">F X</text>
+    <text x="450" y="70" fill="#14130f" text-anchor="middle">G X</text>
+    <text x="110" y="250" fill="#14130f" text-anchor="middle">F Y</text>
+    <text x="450" y="250" fill="#14130f" text-anchor="middle">G Y</text>
+    <!-- top edge: eta X -->
+    <line x1="140" y1="64" x2="420" y2="64" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#na)"/>
+    <text x="280" y="50" fill="#1f4d6b" text-anchor="middle" font-size="13">η X</text>
+    <!-- bottom edge: eta Y -->
+    <line x1="140" y1="244" x2="420" y2="244" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#na)"/>
+    <text x="280" y="268" fill="#1f4d6b" text-anchor="middle" font-size="13">η Y</text>
+    <!-- left edge: F f -->
+    <line x1="110" y1="84" x2="110" y2="228" stroke="#57534a" stroke-width="1.6" marker-end="url(#na)"/>
+    <text x="86" y="160" fill="#57534a" text-anchor="middle" font-size="13">F f</text>
+    <!-- right edge: G f -->
+    <line x1="450" y1="84" x2="450" y2="228" stroke="#57534a" stroke-width="1.6" marker-end="url(#na)"/>
+    <text x="478" y="160" fill="#57534a" text-anchor="middle" font-size="13">G f</text>
+    <!-- commute tag -->
+    <text x="280" y="160" fill="#7a1f12" text-anchor="middle" font-size="13">G f ∘ η X  =  η Y ∘ F f</text>
+    <text x="280" y="182" fill="#57534a" text-anchor="middle" font-size="12">the one square every room below is, in disguise</text>
+  </svg>
+
+  <p>That single square — $G f \circ \eta_X = \eta_Y \circ F f$ — is the spine of the corridor. Read each room as the question: <em>what are $F$, $G$, $f$, and $\eta$ here, and why does the square commute?</em></p>
+
+  <h2>The ten rooms</h2>
+
+  <h3>Room 1 — The double dual: <code>ev : Id ⇒ (−)**</code></h3>
+  <p><em>A vector is not a list of numbers; a list of numbers is what a vector becomes once you have betrayed it by choosing a basis. The honest content of a vector is how it answers every linear probe — and that answer is the element $\mathrm{ev}(v)$ of the double dual, $\mathrm{ev}(v)(\varphi) = \varphi(v)$. The deepening here is to watch why the single-dual map $\mathrm{Id} \Rightarrow (-)^*$ is <strong>not</strong> natural (it requires a choice — an inner product, a basis) while the double-dual map <strong>is</strong>: the variance flips twice and lands back home. Finite-dimensionality is the condition under which $\mathrm{ev}$ is not merely natural but a natural isomorphism, and the failure in infinite dimensions is not a defect to be patched but information about the category you are standing in.</em></p>
+
+  <h3>Room 2 — The determinant: <code>det : GL_n ⇒ 𝔾_m</code></h3>
+  <p><em>The determinant is usually taught as a formula and then, if one is lucky, as "signed volume." Both are shadows. The determinant is the unique natural transformation from the functor-of-points $\mathrm{GL}_n$ to the multiplicative group $\mathbb{G}_m$, natural in the commutative ring $R$. "Natural in the ring" is the whole theorem: it says $\det$ commutes with every ring homomorphism $R \to S$, which is precisely why the same polynomial formula works over $\mathbb{Z}$, over a field, over a local ring, over a scheme. The deepening is to stop seeing the formula as primary and see it as forced — multiplicativity plus naturality leaves no room for choice. This is our first universal law that commutes with base change, and we will meet its siblings in Rooms 4 and 10.</em></p>
+
+  <h3>Room 3 — <code>sequenceA</code> / <code>traverse</code> — the categorical Fubini</h3>
+  <p><em>To turn a list of effects into an effect producing a list is to swap two layers, $t \circ f \Rightarrow f \circ t$. The deepening is to recognize this as Fubini's theorem wearing a programmer's clothes: the legitimacy of exchanging the order of two accumulations. <code>traverse</code> is a natural transformation in the element type, and the traversable laws (naturality, identity, composition/linearity) are exactly the bookkeeping that guarantees the swap loses no information and invents none. The boundary operator of this room — the act of pushing structure through structure — is the same gesture we will draw as $d$ and $\partial$ in Rooms 5 and 6.</em></p>
+
+  <h3>Room 4 — Frobenius: <code>Frob : Id ⇒ Id</code> on char-p rings</h3>
+  <p><em>The freshman's dream $(x + y)^p = x^p + y^p$ is true in characteristic $p$, and the schoolteacher calls this a happy accident of binomial coefficients. It is not an accident; it is a natural transformation from the identity functor to itself on the category of $\mathbb{F}_p$-algebras. The deepening is to see $x \mapsto x^p$ as a <strong>ring homomorphism that is natural in the ring</strong> — it commutes with every map between char-$p$ rings — which is the structural reason the dream comes true uniformly, everywhere at once, without checking. Frobenius is a universal law commuting with base change, and it sits in the same family as $\det$ (Room 2) and parametricity (Room 10): one arrow, forced, surviving every change of ground.</em></p>
+
+  <h3>Room 5 — The connecting homomorphism <code>∂ : H_n(X,A) ⇒ H_{n−1}(A)</code></h3>
+  <p><em>The long exact sequence is where homology becomes alive, and its life is the connecting map $\partial$. The deepening is to see $\partial$ not as a clever diagram chase but as a natural transformation between functors on the category of pairs $(X,A)$ — natural means a continuous map of pairs induces a square that commutes, so $\partial$ is computed the same way no matter how you got there. $\partial$ is a boundary operator: it lowers degree and squares, in spirit, to the same nothing that $d$ does. Hold Rooms 5 and 6 side by side and the connecting homomorphism and the exterior derivative reveal themselves as one operator seen in two categories.</em></p>
+
+  <h3>Room 6 — The exterior derivative <code>d : Ω^k ⇒ Ω^{k+1}</code></h3>
+  <p><em>The chain rule is a square that commutes; $d$ is the natural transformation that makes it so. The deepening is to take $d^2 = 0$ and naturality ($d$ commutes with pullback $f^*$) not as two facts but as one: $d$ is <strong>the</strong> natural, degree-raising, nilpotent operator on the de Rham functor, and its naturality is exactly the chain rule drawn as a commuting square $f^* \circ d = d \circ f^*$. Once $d$ is seen as a natural transformation, the connecting homomorphism $\partial$ (Room 5) and the traversal of Room 3 stop being analogies and become instances: one boundary operator, three rooms.</em></p>
+
+  <h3>Room 7 — The free-monad fold: <code>foldFree</code></h3>
+  <p><em>Give me an algebra and I will give you exactly one way to interpret a syntax tree built freely over your signature — that is <code>foldFree</code>, the unique arrow out of a free object. The deepening is to see the universal property as the entire content: freeness <em>means</em> "the unit arrow into the free thing, followed by your chosen algebra, factors uniquely." This is the same shape as the adjunction unit/counit and as the catamorphism <code>fold</code> on any initial algebra — the uniqueness is not a convenience, it is the definition of "free," and naturality of the construction is what lets you swap interpreters without re-deriving anything.</em></p>
+
+  <h3>Room 8 — The moment map <code>μ : F ⇒ G_func</code> on BG</h3>
+  <p><em>Symmetry is never free; it is paid for in a conserved quantity, and the moment map is the receipt. The deepening is to read the moment map as a natural transformation that turns an action (symmetry) into structure (a conserved current on the dual of the Lie algebra), so that Noether's theorem becomes a statement about a square commuting on $BG$. Here symmetry <strong>becomes</strong> structure — and this is one face of a two-faced moral we complete in Room 9, where the other face, Galois, does the same trick in arithmetic.</em></p>
+
+  <h3>Room 9 — The fiber functor: <code>Gal(k̄/k) ≅ Aut(Fib)</code></h3>
+  <p><em>The Galois group is not given to us as a group; it is recovered as the automorphisms of a functor — the fiber functor that sends a finite étale algebra to its set of geometric points. The deepening is Grothendieck's reversal: instead of defining the symmetry group and then watching it act, you define the structure-preserving functor and <strong>read the symmetry off as its automorphisms</strong>, $\mathrm{Gal} \cong \mathrm{Aut}(\mathrm{Fib})$. This is the arithmetic twin of Room 8: Noether turns symmetry into a conserved quantity, Galois turns symmetry into a functor's automorphism group. Two faces, one principle — symmetry becomes structure.</em></p>
+
+  <h3>Room 10 — Parametricity is naturality: <code>forall a. [a] → [a]</code></h3>
+  <p><em>A polymorphic function cannot inspect what it does not know, and "cannot inspect" is, once again, a commuting square. The deepening is the precise dictionary: a parametric type is a functor, a polymorphic term is a natural transformation, and the <strong>free theorem</strong> you read off its type is naturality written out — </em><code>forall a. [a] -&gt; [a]</code><em> must commute with </em><code>map f</code><em>, so it can only permute and delete, never invent. This room is the keystone: it states in full generality the identity that Rooms 1–9 each exhibited in a single discipline, and it stands beside Room 2 and Room 4 as a universal law that commutes with every change of ground.</em></p>
+
+  <h2>The threads, made explicit</h2>
+
+  <p><em>The rooms are arranged so that the same structure walks from one into the next wearing a new costume. Six threads run the length of the corridor.</em></p>
+
+  <div class="callout law">
+    <span class="label">Thread 1 · Parametricity = naturality — the spine</span>
+    <p>Every room is, underneath, the assertion that a square commutes. Room 10 says this in the open (a polymorphic term <em>is</em> a natural transformation, and its free theorem <em>is</em> the naturality square). Room 1's <code>ev</code>, Room 2's <code>det</code>, Room 6's <code>d</code>, Room 9's <code>Fib</code> — each is "the map that does not depend on the coordinates," and "does not depend on the coordinates" is, with no slack, naturality. Read Room 10 first or last, but read it as the statement of which the other nine are instances. This thread is the backbone to which the others attach.</p>
+  </div>
+
+  <div class="callout law">
+    <span class="label">Thread 2 · d / ∂ / traverse — one boundary operator</span>
+    <p>The exterior derivative (Room 6), the connecting homomorphism (Room 5), and the traversal/layer-swap (Room 3) are the same gesture: a natural, degree-shifting operator that pushes structure across a boundary without inventing or destroying information. $d^2 = 0$ and the exactness governing $\partial$ are the geometric form; the traversable laws are the combinatorial form. Place the three commuting squares on top of one another and they coincide.</p>
+  </div>
+
+  <div class="callout law">
+    <span class="label">Thread 3 · det / Frob / parametricity — universal laws commuting with base change</span>
+    <p>The determinant (Room 2), Frobenius (Room 4), and parametricity (Room 10) are each <em>the unique</em> natural transformation of their kind, and each owes its uniformity to one fact: it commutes with every change of ground. $\det$ survives every ring map; $\mathrm{Frob}$ survives every char-$p$ ring map; a parametric term survives every change of type. "Natural in the ring," "natural in the $\mathbb{F}_p$-algebra," and "natural in the type" are three readings of a single sentence. Forced, not chosen — that is the signature of this thread.</p>
+  </div>
+
+  <div class="callout law">
+    <span class="label">Thread 4 · ev / Cont / double-negation / Yoneda — one canonical embedding</span>
+    <p>The double-dual map of Room 1 is the visible end of a longer rope. $\mathrm{ev}(v)(\varphi) = \varphi(v)$ is the continuation-passing embedding ($a \mapsto (a \to r) \to r$), is the double-negation embedding $a \Rightarrow \neg\neg a$ of intuitionistic logic, is the Yoneda embedding $x \mapsto \mathrm{Hom}(-, x)$ restricted to a point. In every case an object is replaced by <em>how it answers every probe</em>, and the naturality of that replacement is the Yoneda lemma. Room 1 is the linear-algebra snapshot of a principle that Rooms 7 and 10 use without naming.</p>
+  </div>
+
+  <div class="callout law">
+    <span class="label">Thread 5 · foldFree / adjunction unit–counit / catamorphism — the unique arrow out of a free object</span>
+    <p>Room 7 isolates the universal property in its cleanest form, but it is everywhere: the unit of an adjunction, the counit, the catamorphism <code>fold</code>, and <code>foldFree</code> are one theorem — <em>from a free object there is exactly one structure-preserving arrow extending any choice on generators.</em> The uniqueness is the whole content. This is the constructive counterpart to thread 1: where naturality says "no choice in how the map varies," freeness says "no choice in the map at all, once the generators are fixed."</p>
+  </div>
+
+  <div class="callout law">
+    <span class="label">Thread 6 · Moment map / fiber functor — symmetry becomes structure (Noether and Galois, two faces)</span>
+    <p>Rooms 8 and 9 are deliberately paired. The moment map (Room 8) converts a continuous symmetry into a conserved quantity — Noether. The fiber functor (Room 9) converts an arithmetic symmetry into the automorphism group of a functor — Galois. Same principle, two categories: <em>a symmetry acting on something is the same datum as a structure that remembers the symmetry.</em> Continuous on one face, discrete on the other; geometry on one face, arithmetic on the other; but the natural transformation that effects the conversion is, in both, the moment of the trick.</p>
+  </div>
+
+  <h3>The threads laid against the rooms</h3>
+<pre>
+Thread 1  (spine: parametricity = naturality)   →  ALL ten rooms
+Thread 2  (one boundary operator)               →  Rooms 3, 5, 6
+Thread 3  (laws commuting with base change)     →  Rooms 2, 4, 10
+Thread 4  (one canonical embedding)             →  Rooms 1, 7, 10
+Thread 5  (unique arrow out of a free object)   →  Room 7 (+ adjunctions, catamorphisms)
+Thread 6  (symmetry becomes structure)          →  Rooms 8, 9
+</pre>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge</span>
+    <p>You ship the spine (thread 1) every day. A signature <code>forall a. [a] -&gt; [a]</code> in Haskell — or a TypeScript <code>&lt;A&gt;(xs: A[]) =&gt; A[]</code>, or a Rust <code>fn&lt;A&gt;(xs: Vec&lt;A&gt;) -&gt; Vec&lt;A&gt;</code> — is a contract you can <em>read a theorem off of</em> before reading a line of the body: it can only permute and delete, never fabricate an element, because it commutes with <code>map f</code>. That is the free theorem, and it is naturality. The same instinct pays off across the corridor: an optic that focuses a field is thread 1's square (Room 10 → lenses); a <code>traverse</code> that turns <code>[IO a]</code> into <code>IO [a]</code> is thread 2's boundary swap (Room 3); an interpreter you swap under a free monad without rewriting the program is thread 5's unique fold (Room 7). When you next reach for "this generic function can't possibly be doing anything sneaky," you are invoking the entire series at once.</p>
+  </div>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p>Two honesty caveats carry through every room. <strong>(1) Parametricity gives naturality, not the laws.</strong> The free theorem of a polymorphic type is exactly the naturality square — it is <em>forced</em>. But the additional <em>laws</em> a structure ought to obey (a lens's get-set/set-get/set-set, a traversable's identity/composition, the functor laws themselves) are <em>separate</em> conditions: a well-typed inhabitant can still be lawless. Naturality says "you can't smuggle in something of the wrong shape"; it does not prove the thing of the right shape behaves. <strong>(2) Variance flips, and it bites.</strong> Room 1 is the clean warning: the single dual $(-)^*$ is contravariant, so $\mathrm{Id} \Rightarrow (-)^*$ has no natural map (you need a non-canonical choice), while the double dual $(-)^{**}$ flips variance twice and lands covariant, where $\mathrm{ev}$ <em>is</em> natural. Count your arrows before you claim a square commutes — a single uncounted contravariance turns a theorem into a coordinate-dependent lie.</p>
+  </div>
+
+  <h2>The single moral</h2>
+
+  <p><em>A natural transformation is the mathematical word for "this construction does not depend on the choices you made to write it down" — and every deep theorem in this series is the discovery that some familiar object was that, all along.</em></p>
+
+  <h2>Orient yourself</h2>
+  <p>From memory first — these check that you have the map of the corridor, not the contents of any one room.</p>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">In one sentence, what do all ten rooms have in common underneath?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">They all use the same Haskell library</button></li>
+      <li><button class="quiz-option">They are ten unrelated theorems collected for contrast</button></li>
+      <li><button class="quiz-option">Each is the assertion that some naturality square commutes</button></li>
+      <li><button class="quiz-option">They each define a new category from scratch</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Yes — the spine (thread 1): every room is, underneath, the claim that a square commutes, i.e. a natural transformation. &quot;Does not depend on the coordinates&quot; = naturality."
+      data-wrong="The spine is thread 1: every room is, underneath, the claim that some square commutes — a natural transformation. &quot;Does not depend on the coordinates&quot; is naturality, exactly."></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">Which three rooms are bound by &quot;a universal law commuting with every change of ground&quot; (thread 3)?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">The double dual, the moment map, the fiber functor</button></li>
+      <li><button class="quiz-option">The determinant, Frobenius, parametricity</button></li>
+      <li><button class="quiz-option">traverse, the exterior derivative, the connecting homomorphism</button></li>
+      <li><button class="quiz-option">foldFree, the adjunction unit, the catamorphism</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right — det (Room 2), Frob (Room 4), and parametricity (Room 10): each is THE unique natural transformation of its kind, surviving every ring map / char-p map / change of type."
+      data-wrong="Thread 3 is det (Room 2), Frob (Room 4), parametricity (Room 10) — each the unique NT of its kind, surviving every change of ground. The triple you picked is a different thread."></div>
+  </div>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">Why is the single dual <code>Id ⇒ (−)*</code> not natural while the double dual <code>ev : Id ⇒ (−)**</code> is (the variance caution)?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">The dual is contravariant, so Id ⇒ (−)* needs a non-canonical choice; (−)** flips variance twice and lands covariant, where ev is canonical</button></li>
+      <li><button class="quiz-option">The single dual is only defined in infinite dimensions</button></li>
+      <li><button class="quiz-option">The double dual is a different functor with no relation to the dual</button></li>
+      <li><button class="quiz-option">Naturality always fails for any map out of the identity functor</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Exactly — one contravariance blocks a natural Id ⇒ (−)*; (−)** flips variance twice back to covariant, and ev(v)(φ)=φ(v) is the canonical, choice-free, natural map (an iso in finite dimensions)."
+      data-wrong="It is the variance count: (−)* is contravariant, so Id ⇒ (−)* needs a choice; (−)** flips twice and lands covariant, where ev(v)(φ)=φ(v) is canonical and natural (iso in finite dimensions)."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 5 minutes · feel the spine before you enter Room 1</span>
+    <p>The overview has no room-specific module of its own — but you can confirm the keystone (thread 1) with your hands right now, so the abstract "a square commutes" stops being a slogan. The free theorem of <code>forall a. [a] -&gt; [a]</code> says any such function commutes with <code>map f</code>. Paste this and watch both sides agree for an arbitrary <code>g</code> (here <code>reverse . tail</code>, which permutes and deletes — exactly what the theorem permits) and an arbitrary <code>f</code>.</p>
+<pre><code><span class="tok-k">import</span> <span class="tok-t">Data.Char</span> (toUpper)
+
+<span class="tok-c">-- g is some forall a. [a] -&gt; [a] (it may permute/delete, never invent)</span>
+g <span class="tok-o">::</span> [a] <span class="tok-o">-&gt;</span> [a]
+g <span class="tok-o">=</span> reverse <span class="tok-o">.</span> drop <span class="tok-m">1</span>
+
+<span class="tok-c">-- the naturality square for g, drawn as code:</span>
+<span class="tok-c">--   map f . g   =   g . map f      (this is the free theorem)</span>
+lhs <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> [a] <span class="tok-o">-&gt;</span> [b]
+lhs f <span class="tok-o">=</span> map f <span class="tok-o">.</span> g
+
+rhs <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> [a] <span class="tok-o">-&gt;</span> [b]
+rhs f <span class="tok-o">=</span> g <span class="tok-o">.</span> map f
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  <span class="tok-k">let</span> xs <span class="tok-o">=</span> <span class="tok-s">"abcdef"</span>
+      f  <span class="tok-o">=</span> toUpper
+  print (lhs f xs)                <span class="tok-c">-- "FEDCB"</span>
+  print (rhs f xs)                <span class="tok-c">-- "FEDCB"</span>
+  print (lhs f xs <span class="tok-o">==</span> rhs f xs)   <span class="tok-c">-- True  -- the square commutes</span></code></pre>
+    <p>Both <code>print</code>s on the path agree because <code>g</code> cannot look at the elements it carries — only at their positions — so reordering and reading commute in either order. That equality <em>is</em> the naturality square $G f \circ \eta_X = \eta_Y \circ F f$ with $F = G = [-]$ and $\eta = g$. No local GHC on this box — paste into <a href="https://play.haskell.org">https://play.haskell.org</a> and Run. (Reasoning-verified, not yet compiler-checked.)</p>
+  </div>
+
+  <h2>Problems</h2>
+  <ol>
+    <li>Name, for each of the six threads, the rooms it threads through — then state the one-sentence principle each thread asserts, in your own words.</li>
+    <li>For Room 10's keystone square, write out $F$, $G$, $f$, and $\eta$ explicitly for the term <code>reverse :: forall a. [a] -&gt; [a]</code>, and check the square commutes on a small list.</li>
+    <li>Threads 4 and 1 overlap at Room 1: explain how <code>ev(v)(φ) = φ(v)</code> is simultaneously a continuation-passing embedding, a double-negation embedding, and a restriction of the Yoneda embedding — and which single fact makes all three the &quot;same&quot; map.</li>
+    <li>Threads 3 and 6 never share a room. Argue why &quot;a universal law commuting with base change&quot; (det/Frob/parametricity) and &quot;symmetry becomes structure&quot; (Noether/Galois) are genuinely different morals rather than two names for one thread.</li>
+    <li>Pick any two rooms from {3, 5, 6} (thread 2) and describe the boundary operator each carries; identify what plays the role of $d^2 = 0$ in each.</li>
+  </ol>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and ask the book</span>
+    <p><strong>This room is NOT in Yukita.</strong> Yukita's <em>Basic Notions of Natural Transformations</em> introduces natural transformations, but it omits the material these deep dives are built on — lenses, the <code>Store</code> comonad, ends/coends, Kan extensions, and most of the cross-disciplinary apparatus (Frobenius, the connecting homomorphism, the moment map, the fiber functor, Tannakian recovery). So the overview is grounded in the standard external sources the rooms draw on, not in Yukita.</p>
+    <p><strong>Read-next anchors for the corridor:</strong> Mac Lane, <em>Categories for the Working Mathematician</em> (naturality, the double dual as the motivating example of a non-natural vs. natural map, ends/coends, Kan extensions); Milewski, <em>Category Theory for Programmers</em> (natural transformations, Yoneda, the <code>Store</code>/costate comonad behind lenses); Wadler, <em>"Theorems for Free!"</em> (parametricity = naturality, the free theorem of Room 10); Riehl, <em>Category Theory in Context</em> (clean modern treatment of naturality and representability for Rooms 1, 9).</p>
+    <p>Want a second voice grounding the spine before you enter Room 1?</p>
+<pre><code>notebooklm ask <span class="tok-s">"how does the book motivate natural transformations with the double dual, and where does it say the single dual is not natural?"</span></code></pre>
+  </div>
+
+  <p class="ask-teacher">📣 You can now hold the whole corridor in one glance: ten rooms, six threads, one moral — and you can say <em>which</em> thread any given room belongs to and <em>why</em> its central square commutes. Next stop: <strong>Room 1 — The double dual</strong>, where the spine first shows its face in linear algebra and the variance caution earns its keep. Open <a href="01-the-double-dual.html">01-the-double-dual.html</a> when you are ready.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li id="r1">Saunders Mac Lane, <em>Categories for the Working Mathematician</em> (2nd ed., Springer) — natural transformations and the double dual as the canonical natural-vs-non-natural example; ends, coends, and Kan extensions for the boundary-operator and recovery threads (Rooms 1, 5, 6, 9).</li>
+      <li id="r2">Bartosz Milewski, <em>Category Theory for Programmers</em> — natural transformations, the Yoneda lemma and embedding, and the <code>Store</code> (costate) comonad behind optics (threads 1, 4, 5; Rooms 1, 7, 10).</li>
+      <li id="r3">Philip Wadler, <em>"Theorems for Free!"</em> (FPCA 1989) — parametricity as naturality and the free theorem read off a polymorphic type (Room 10, the keystone of thread 1).</li>
+      <li id="r4">Emily Riehl, <em>Category Theory in Context</em> (Dover) — modern treatment of naturality, representability, and the Yoneda lemma supporting Rooms 1 and 9.</li>
+    </ol>
+    <div class="nav-row">
+      <span class="nav-prev">(none)</span>
+      <a href="01-the-double-dual.html">Next ▸ Room 1: The double dual</a>
+    </div>
+  </div>
+
+  <script src="../../assets/quiz.js"></script>
+</main>
+</body>
+</html>

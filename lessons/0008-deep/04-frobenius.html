@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Dive · Frobenius: the freshman's dream, made structural</title>
+<link rel="stylesheet" href="../../assets/lesson.css">
+<script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']]},svg:{fontCache:'global'}};</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">DEEP DIVE 0008 · ROOM 4 · NATURAL TRANSFORMATIONS</p>
+    <h1>Frobenius: the freshman's dream, made structural</h1>
+    <p class="subtitle"><em>In characteristic $p$, the schoolchild's $(x+y)^p = x^p + y^p$ is a true theorem — and the very same fact makes $x \mapsto x^p$ a natural transformation $\mathrm{Id} \Rightarrow \mathrm{Id}$. Naturality and the freshman's dream are one statement seen from two sides.</em></p>
+    <div class="meta">
+      <span>~28 minutes</span>
+      <span>Win: separate "each component is a hom" from "the family is natural", and know why parametricity is suspended here</span>
+      <span>Source: CTFP §1.10 · Hartshorne · Milne · Serre</span>
+    </div>
+  </header>
+
+  <p><em>"The freshman who writes $(x+y)^p = x^p + y^p$ has not made an error. He has discovered a natural transformation and forgotten to say over which category."</em> — in the spirit of Arnold</p>
+
+  <h2>I. The picture</h2>
+
+  <p>In characteristic $p$, the schoolchild's "dream" $(x+y)^p = x^p + y^p$ is a <strong>true theorem</strong>. The reason it is true is the <em>same</em> fact that makes $x \mapsto x^p$ a <strong>natural transformation $\mathrm{Id} \Rightarrow \mathrm{Id}$</strong>. Naturality and the freshman's dream are one statement seen from two sides — and the entire edifice of arithmetic geometry, from finite-field Galois theory through the Weil conjectures, is built on the humble observation that <em>raising to the $p$-th power is a uniform self-map that commutes with everything</em>.</p>
+
+  <p>The lesson lives in one room with one arrow:</p>
+
+  $$\mathrm{Frob}_R : R \longrightarrow R, \qquad x \longmapsto x^p.$$
+
+  <p>Three things must be kept scrupulously apart — and conflating them is the classic over-claim this course exists to prevent:</p>
+
+  <ol>
+    <li><strong>Each component is a ring homomorphism</strong> (the freshman's dream + multiplicativity). This costs a per-object computation.</li>
+    <li><strong>The family is natural</strong> (the square commutes for every ring map). This is <em>free</em> — but free for a different reason than the parametric "theorems for free" you met in <a href="../0005-natural-transformations.html">Lesson 0005</a>: it is the hom-law of the <em>other</em> arrow, read sideways.</li>
+    <li><strong>It is a one-way $\Rightarrow$, almost never a natural iso.</strong> Where it fails to be invertible — <em>imperfection</em>, nilpotents, inseparability — is the whole subject downstream.</li>
+  </ol>
+
+  <p>Back-reference: in 0005 you saw that a polymorphic <code>forall a. F a -&gt; G a</code> gets its naturality square gift-wrapped by parametricity. Frobenius is the cautionary cousin: its <code>forall</code> is over the <strong>carrier ring</strong> (<code>forall r. CharP r =&gt; r -&gt; r</code>), both functors are <code>Id</code>, and — as we will be painfully precise about in §III — <em>parametricity does not hand you the square here.</em> The induction does. This is the room where the slogan "parametricity is naturality" is <strong>explicitly suspended</strong>, and the honesty is the lesson.</p>
+
+  <h2>II. The precise mathematics</h2>
+
+  <h3>1. The categorical setting — source, target, variance</h3>
+
+  <p>Fix a prime $p$. Let</p>
+
+  $$\mathbf{CRing}_p \;=\; \mathbf{CAlg}_{\mathbb{F}_p}$$
+
+  <p>be the category of commutative rings of characteristic $p$ — equivalently, commutative $\mathbb{F}_p$-algebras (a ring has char $p$ iff the unique map $\mathbb{Z}\to R$ factors through $\mathbb{F}_p$). Objects are such rings; morphisms are unital ring homomorphisms.</p>
+
+  <p><strong>Source category = target category = $\mathbf{CRing}_p$</strong>, and the functor in question is the <strong>identity endofunctor</strong></p>
+
+  $$\mathrm{Id}\;\colon\;\mathbf{CRing}_p \longrightarrow \mathbf{CRing}_p,\qquad \text{covariant (trivially).}$$
+
+  <p>This is the key structural fact that distinguishes Frobenius from every other natural transformation in the course. The double-dual room would dualize $(-)^{*}$ <em>twice</em> and let two contravariant turns cancel to buy back naturality; the lens optic quantifies over a <em>payload</em> type <code>a</code>. Frobenius does <strong>neither</strong>. Both functors are $\mathrm{Id}$, there is <strong>no payload type to quantify over</strong>, and there is no variance to track — Frobenius never leaves $\mathrm{Id}$. The Frobenius is the family of maps, one component per object,</p>
+
+  $$\mathrm{Frob}_R \;\colon\; R \longrightarrow R,\qquad x \longmapsto x^p .$$
+
+  <p>Two facts must be checked, and <strong>they are different facts</strong>:</p>
+
+  <ol>
+    <li><strong>Each component $\mathrm{Frob}_R$ is a morphism of $\mathbf{CRing}_p$</strong> — the freshman's dream plus multiplicativity.</li>
+    <li><strong>The family $\{\mathrm{Frob}_R\}_R$ is natural</strong> — pure functoriality of "raise to the $p$" along $f$.</li>
+  </ol>
+
+  <p>Claim (1) is <em>not</em> free; it is the content of the additive identity below. Claim (2) <em>is</em> free — but it is the hom-law of $f$, not parametricity. We keep them apart.</p>
+
+  <h3>2. The general proof — both halves, plus where commutativity is load-bearing</h3>
+
+  <p><strong>Half A — each component is a ring homomorphism.</strong> Fix $R$ of char $p$. Multiplicativity and unit are immediate and char-free:</p>
+
+  $$(xy)^p = x^p y^p,\qquad 1^p = 1.$$
+
+  <p>Additivity is the freshman's dream. By the binomial theorem in the <em>commutative</em> ring $R$,</p>
+
+  $$(x+y)^p \;=\; \sum_{k=0}^{p}\binom{p}{k} x^k y^{p-k}.$$
+
+  <p>For $0&lt;k&lt;p$, the integer $\binom{p}{k}=\dfrac{p!}{k!\,(p-k)!}$ is divisible by $p$. The cleanest discharge is the identity</p>
+
+  $$k\binom{p}{k} \;=\; p\binom{p-1}{k-1},$$
+
+  <p>so $p \mid k\binom{p}{k}$; since $0&lt;k&lt;p$ and $p$ is prime, $p \nmid k$, hence $p \mid \binom{p}{k}$. (Checked by hand: $p=2:\{2\}$; $p=3:\{3,3\}$; $p=5:\{5,10,10,5\}$; $p=7:\{7,21,35,35,21,7\}$ — all divisible.) Since $\operatorname{char} R = p$, the image of $p\cdot(\text{anything})$ in $R$ is $0$, so every middle term vanishes:</p>
+
+  $$(x+y)^p = x^p + y^p.$$
+
+  <p>Thus $\mathrm{Frob}_R$ is additive, multiplicative, unital — a ring endomorphism.</p>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>House rule, honored: commutativity is <em>used</em>.</strong> The binomial theorem itself requires $xy = yx$ to collect terms; in a noncommutative char-$p$ ring $(x+y)^p$ picks up uncollapsed cross terms ($xy^{p-1}+\cdots$ that do not assemble into a single binomial coefficient), so Frobenius is generally <strong>not</strong> additive there. We named exactly where commutativity is load-bearing.</p>
+  </div>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>House rule, honored: primality is <em>used</em>.</strong> For <em>composite</em> $n$ the dream fails. The smallest witness is $n=4$: $\binom{4}{2}=6 \equiv 2 \pmod 4$ survives, so in any ring of characteristic $4$ the term $2x^2y^2$ does not vanish and $(x+y)^4 \neq x^4+y^4$ in general. (Computed: $\binom{4}{1},\binom{4}{2},\binom{4}{3} = 4,6,4 \equiv 0,2,0 \pmod 4$.) <strong>The dream is a theorem about primality, not about exponents.</strong></p>
+  </div>
+
+  <p><strong>Half B — naturality, in general.</strong> Let $f\colon R\to S$ be any morphism in $\mathbf{CRing}_p$. The naturality square is the central square of this room:</p>
+
+  <svg viewBox="0 0 560 240" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="Naturality square for Frobenius: f from R to S commutes with Frob on both sides"
+       style="width:100%;max-width:560px;display:block;margin:0.6rem auto 0.4rem;font-family:var(--mono);font-size:14px">
+    <defs>
+      <marker id="fr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+      </marker>
+      <marker id="frb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#1f4d6b"/>
+      </marker>
+    </defs>
+    <!-- corners -->
+    <text x="90"  y="55"  fill="#14130f" text-anchor="middle" font-size="18">F X = R</text>
+    <text x="470" y="55"  fill="#14130f" text-anchor="middle" font-size="18">G X = R</text>
+    <text x="90"  y="205" fill="#14130f" text-anchor="middle" font-size="18">F X = S</text>
+    <text x="470" y="205" fill="#14130f" text-anchor="middle" font-size="18">G X = S</text>
+    <!-- top: Frob_R  (this is eta_R, with F = G = Id) -->
+    <line x1="160" y1="48" x2="400" y2="48" stroke="#7a1f12" stroke-width="1.8" marker-end="url(#fr)"/>
+    <text x="280" y="38" fill="#7a1f12" text-anchor="middle" font-size="13">η = Frob_R   (Ff)</text>
+    <!-- bottom: Frob_S -->
+    <line x1="160" y1="198" x2="400" y2="198" stroke="#7a1f12" stroke-width="1.8" marker-end="url(#fr)"/>
+    <text x="280" y="220" fill="#7a1f12" text-anchor="middle" font-size="13">η = Frob_S   (Gf)</text>
+    <!-- left: f  (Ff) -->
+    <line x1="90" y1="68" x2="90" y2="180" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#frb)"/>
+    <text x="60" y="128" fill="#1f4d6b" text-anchor="middle" font-size="13">Ff = f</text>
+    <!-- right: f  (Gf) -->
+    <line x1="470" y1="68" x2="470" y2="180" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#frb)"/>
+    <text x="505" y="128" fill="#1f4d6b" text-anchor="middle" font-size="13">Gf = f</text>
+    <text x="280" y="128" fill="#57534a" text-anchor="middle" font-size="12">f ∘ Frob_R = Frob_S ∘ f</text>
+  </svg>
+
+  <p>Written as an array (here $F = G = \mathrm{Id}$, so $Ff = Gf = f$ and $\eta_R = \mathrm{Frob}_R$):</p>
+
+  $$
+  \begin{array}{ccc}
+  R &amp; \xrightarrow{\ \mathrm{Frob}_R\ } &amp; R\\[2pt]
+  {\scriptstyle f}\big\downarrow &amp; &amp; \big\downarrow{\scriptstyle f}\\[2pt]
+  S &amp; \xrightarrow{\ \mathrm{Frob}_S\ } &amp; S
+  \end{array}
+  $$
+
+  <p>For all $x\in R$:</p>
+
+  $$ f(\mathrm{Frob}_R(x)) = f(x^p) \overset{(\ast)}{=} f(x)^p = \mathrm{Frob}_S(f(x)). $$
+
+  <p>The single step $(\ast)$ — $f(x^p)=f(x)^p$ — is <em>exactly</em> the multiplicativity of $f$ applied $p-1$ times. Proof by induction on $p$:</p>
+
+  $$
+  f(x^p) = f(\underbrace{x\cdot x\cdots x}_{p}) = \underbrace{f(x)\cdot f(x)\cdots f(x)}_{p} = f(x)^p.
+  $$
+
+  <div class="callout law">
+    <span class="label">Naturality of Frobenius = the ring-hom law read sideways</span>
+    <p><strong>Naturality of Frobenius is the ring-hom law $f(x\cdot x)=f(x)\cdot f(x)$ iterated and read sideways.</strong> Note what the proof did <strong>not</strong> use: the <em>additive</em> hom law plays no role, and Half A is not needed for Half B. So even on the larger category $\mathbf{CRing}$ of <em>all</em> commutative rings, $x\mapsto x^p$ is a natural family of <em>multiplicative functions</em> (additive only in char $p$). Restricting to $\mathbf{CRing}_p$ promotes each component to a genuine ring endomorphism, giving a natural transformation in the strict categorical sense:</p>
+    $$\boxed{\ \mathrm{Frob}\;\colon\;\mathrm{Id}_{\mathbf{CRing}_p}\;\Longrightarrow\;\mathrm{Id}_{\mathbf{CRing}_p}\ }$$
+    <p><strong>Logical independence, stated flatly:</strong> Half A (each component is a hom) and Half B (naturality) are independent. Only Half A needs char $p$.</p>
+  </div>
+
+  <h3>3. $\mathrm{End}(\mathrm{Id})$ is the center of the category</h3>
+
+  <p>Natural transformations $\mathrm{Id}\Rightarrow\mathrm{Id}$ are not a curiosity. Under vertical composition they form a monoid,</p>
+
+  $$Z(\mathcal{C}) \;:=\; \mathrm{End}(\mathrm{Id}_{\mathcal C}),$$
+
+  <p>the <strong>center of the category</strong> $\mathcal C$. A natural endomorphism $\eta$ of $\mathrm{Id}$ assigns to each object $A$ an endomorphism $\eta_A\colon A\to A$ with $f\circ \eta_A=\eta_B\circ f$ for every $f\colon A\to B$ — a <em>uniform</em> self-map commuting with all morphisms.</p>
+
+  <ul>
+    <li>For $\mathcal C$ a <strong>one-object category</strong> = a monoid $M$, naturality forces $\eta$ to commute with every element: $Z(M)$ is the ordinary center. So "natural endomorphism of $\mathrm{Id}$" is the precise categorical generalization of "central element."</li>
+    <li>$Z(\mathcal C)$ is automatically a <strong>commutative monoid</strong> (Eckmann–Hilton: vertical and horizontal composition of endos of $\mathrm{Id}$ coincide and commute).</li>
+    <li>Frobenius composes with itself: $\mathrm{Frob}^{\circ n}$ has components $x\mapsto x^{p^n}$. This $\mathbb N$-action ($n\mapsto \mathrm{Frob}^n$) is the seed of arithmetic Frobenius and the $\hat{\mathbb Z}$-action of $\mathrm{Gal}(\overline{\mathbb F}_p/\mathbb F_p)$. (On <em>perfect</em> rings, where $\mathrm{Frob}^{-1}$ exists, it grows to a $\mathbb Z$-action.)</li>
+  </ul>
+
+  <p>Compare <a href="../0005-natural-transformations.html">Lesson 0005</a>: a <em>fully</em> polymorphic <code>forall a. a -&gt; a</code> is forced to be <code>id</code> (the only inhabitant). Here the <em>typeclass-constrained</em> analogue <code>forall r. CharP r =&gt; r -&gt; r</code> has $\mathrm{Frob}$ as a <strong>genuinely non-identity</strong> inhabitant — constraint widens $\mathrm{End}(\mathrm{Id})$ past the singleton $\{\mathrm{id}\}$.</p>
+
+  <p><strong>Universal-property neighbor.</strong> $\mathbb F_p$ is the <strong>initial</strong> object of $\mathbf{CRing}_p$, and $\mathrm{Frob}_{\mathbb F_p}=\mathrm{id}$ (Fermat: $x^p=x$ on $\mathbb F_p$). Naturality at the unique map $\mathbb F_p\to R$ then says $\mathrm{Frob}_R$ fixes the prime field pointwise — Frobenius is automatically $\mathbb F_p$-<em>linear</em>. More: for any $\mathbb F_q$-algebra ($q=p^r$), $\mathrm{Frob}^r$ is $\mathbb F_q$-linear, the <strong>relative Frobenius</strong>.</p>
+
+  <h3>4. The sharpest correct statement: NT yes, natural ISO almost never</h3>
+
+  <p>This is where the house rule bites hardest. $\mathrm{Frob}$ is a one-way $\Rightarrow$, <strong>not</strong> a natural isomorphism in general. A natural transformation is iso iff <em>every component</em> is an isomorphism (iso is checked objectwise). So:</p>
+
+  $$\mathrm{Frob}\ \text{is a natural iso} \iff \mathrm{Frob}_R\ \text{is bijective for every } R \in \mathbf{CRing}_p.$$
+
+  <p>The four diagnostic objects:</p>
+
+  <ul>
+    <li>$R = \mathbb{F}_p$: $\mathrm{Frob}$ is the <strong>identity</strong> (Fermat) — bijective, iso <em>here</em>.</li>
+    <li>$R = \mathbb{F}_{p^n}$: $\mathrm{Frob}$ is the Galois generator — bijective, iso, but <em>not the identity</em> for $n&gt;1$.</li>
+    <li>$R = \mathbb{F}_p[t]$: $\mathrm{Frob}$ sends $t \mapsto t^p$; image $= \mathbb{F}_p[t^p] \subsetneq \mathbb{F}_p[t]$ — <strong>injective, not surjective</strong>. One non-surjective component kills the iso.</li>
+    <li>$R = \mathbb{F}_p[\varepsilon]/(\varepsilon^p)$ (equivalently $\mathbb F_p[t]/(t^2)$ kills the nilpotent for $p=2$): $\varepsilon\neq 0$ but $\varepsilon^p = 0 = \mathrm{Frob}_R(\varepsilon)$, so $\ker\mathrm{Frob}_R \ni \varepsilon$ — <strong>not injective</strong>.</li>
+  </ul>
+
+  <p>These are two <em>separate</em> obstructions: $\mathrm{Frob}_R$ is <strong>injective iff $R$ is reduced</strong> (no nonzero nilpotents); it is bijective iff $R$ is <strong>perfect</strong>.</p>
+
+  <div class="callout law">
+    <span class="label">Definition — perfect ring</span>
+    <p>$R\in\mathbf{CRing}_p$ is <strong>perfect</strong> iff $\mathrm{Frob}_R$ is a bijection.</p>
+    <p>Hence the corrected slogan:</p>
+    $$\boxed{\ \mathrm{Frob}\restriction_{\mathbf{Perf}_p}\ \text{is a natural isomorphism}\ \mathrm{Id}\xRightarrow{\ \cong\ }\mathrm{Id};\quad \text{on all of }\mathbf{CRing}_p\text{ it is only }\Rightarrow.\ }$$
+  </div>
+
+  <p>where $\mathbf{Perf}_p \subset \mathbf{CRing}_p$ is the full subcategory of perfect rings (all $\mathbb F_q$, $\overline{\mathbb F}_p$, perfect fields, and $R^{\mathrm{perf}}$). <strong>Perfection</strong> is the universal repair:</p>
+
+  $$R^{\mathrm{perf}}=\varinjlim\big(R\xrightarrow{\mathrm{Frob}}R\xrightarrow{\mathrm{Frob}}\cdots\big)$$
+
+  <p>is <strong>left adjoint</strong> to the inclusion $\mathbf{Perf}_p\hookrightarrow\mathbf{CRing}_p$ (the <em>perfect closure</em>), the colimit at which Frobenius becomes invertible by fiat. The obstruction to the iso is precisely "imperfection," and the adjunction names the universal property that removes it. (In $p$-adic Hodge theory the <em>limit</em> version $R^{\flat} = \varprojlim_{\mathrm{Frob}} R$ — <strong>tilting</strong> — does the dual job; both force $\mathrm{Frob}$ to become an iso.)</p>
+
+  <h3>5. Artin–Schreier: the additive cousin measuring non-surjectivity</h3>
+
+  <p>The map</p>
+
+  $$\wp = \mathrm{Frob}-\mathrm{id}\colon x\mapsto x^p-x$$
+
+  <p>is an <strong>additive</strong> endomorphism — a difference of two natural additive maps, hence itself a natural transformation $\mathrm{Id}\Rightarrow\mathrm{Id}$ of the <em>underlying additive-group</em> functor. It is <strong>not</strong> a ring hom. Over a field $k$ of char $p$ its kernel is exactly $\mathbb F_p$ (Fermat: $x^p=x$ has precisely the $p$ prime-field elements as roots), and its cokernel $k/\wp(k)$ classifies degree-$p$ cyclic (Artin–Schreier) extensions — the additive analogue of Kummer theory. Packaged as a short exact sequence of étale sheaves:</p>
+
+  $$0\to\mathbb F_p\to \mathbb G_a \xrightarrow{\ \wp\ }\mathbb G_a\to 0.$$
+
+  <p>Exactness: kernel $=\mathbb F_p$ by Fermat; surjectivity is the étale/separable input (every $a$ is $\wp$ of some element in a separable extension). The connecting homomorphism $\delta\colon k = H^0(\mathbb G_a)\to H^1(\mathbb F_p)$ gives $H^1_{\text{ét}} \cong k/(\mathrm{Frob}-\mathrm{id})k$ — the classification. The <em>point</em>: $\wp$ is additive and $\mathbb F_p$-linear <strong>precisely because</strong> $\mathrm{Frob}$ is the natural endomorphism above — Artin–Schreier theory is <em>built from</em> this room's arrow, and naturality of Frobenius is what makes $\wp$ a map of sheaves at all.</p>
+
+  <h3>6. Frobenius on schemes — absolute, relative, arithmetic</h3>
+
+  <p>Dualizing $\mathbf{CRing}_p\rightleftarrows\mathbf{Sch}_{/\mathbb F_p}$ via $\operatorname{Spec}(-)$ <strong>flips variance</strong>: $\operatorname{Spec}$ is <em>contravariant</em>, so the ring endomorphism $\mathrm{Frob}_R$ becomes a <em>scheme</em> endomorphism going the other way. Three Frobenii — the standard trap:</p>
+
+  <ul>
+    <li><strong>Absolute Frobenius</strong> $F_X\colon X\to X$: on affines it is $\operatorname{Spec}(\mathrm{Frob}_R)$; on functions, $g\mapsto g^p$. As a map of <em>topological spaces</em> it is the <strong>identity</strong> (a prime ideal is fixed by raising to $p$); the content lives in the structure-sheaf map $\mathcal O_X\to F_{X*}\mathcal O_X$, $g\mapsto g^p$. It is a natural endomorphism of $\mathrm{Id}_{\mathbf{Sch}_{/\mathbb F_p}}$, but <strong>not</strong> a morphism <em>over</em> $\mathbb F_p$-schemes in general, because it acts on the base too.</li>
+    <li><strong>Arithmetic Frobenius</strong>: the absolute Frobenius of the base field, $\operatorname{Frob}_q\in\mathrm{Gal}(\overline{\mathbb F}_q/\mathbb F_q)$, $x\mapsto x^q$. Its inverse is the <strong>geometric Frobenius</strong>, the one acting on $\ell$-adic cohomology whose eigenvalues are the Weil numbers.</li>
+    <li><strong>Relative Frobenius</strong> $F_{X/S}\colon X\to X^{(p)}$: the factorization of the absolute Frobenius through the Frobenius twist $X^{(p)}=X\times_{S,F_S}S$, making it an $S$-morphism. For $X/\mathbb F_q$ smooth of dimension $d$ it is finite flat of degree $p^d$. <strong>Naturality of the absolute Frobenius is exactly what produces the canonical $F_{X/S}$ by the universal property of the fiber product</strong> — the commuting square of §2, dualized. The twist $X^{(p)}$ is <em>forced</em> to appear precisely because the absolute Frobenius is natural but not $S$-linear.</li>
+  </ul>
+
+  <p>This is the categorical seed of arithmetic geometry: $\mathbb F_q$-points of $X$ are exactly the <strong>fixed points</strong> of the $q$-power (geometric) Frobenius on $X(\overline{\mathbb F}_q)$, because $a\in\overline{\mathbb F}_q$ lies in $\mathbb F_q$ iff $a^q=a$ (Fermat/Galois descent). <strong>Counting points = counting Frobenius fixed points.</strong></p>
+
+  <h3>7. The Weil conjectures and the Lefschetz trace formula</h3>
+
+  <p>That fixed-point reading is the whole game. For $X/\mathbb F_q$ smooth projective, choose $\ell\neq p$ and form $\ell$-adic étale cohomology $H^i_{\mathrm{\acute et}}(X_{\overline{\mathbb F}_q},\mathbb Q_\ell)$. Geometric Frobenius $F$ acts $\mathbb Q_\ell$-linearly on each $H^i$, and the <strong>Grothendieck–Lefschetz trace formula</strong> computes fixed points cohomologically:</p>
+
+  $$\#X(\mathbb F_{q^n}) \;=\; \#\,\mathrm{Fix}(F^n) \;=\; \sum_{i=0}^{2\dim X} (-1)^i \,\operatorname{tr}\!\big(F^n \mid H^i_{\mathrm{\acute et}}(X_{\overline{\mathbb F}_q},\mathbb Q_\ell)\big).$$
+
+  <p>Counting fixed points of $\mathrm{Frob}^n$ is <em>computing a categorical trace</em> — the trace-shadow of the natural endomorphism acting on a (co)homology functor. Packaging into the zeta function:</p>
+
+  $$Z(X,t)=\exp\!\Big(\sum_{n\ge1}\#X(\mathbb F_{q^n})\tfrac{t^n}{n}\Big)=\prod_{i=0}^{2\dim X} P_i(t)^{(-1)^{i+1}},\qquad P_i(t)=\det(1-tF\mid H^i).$$
+
+  <p>The <strong>Weil conjectures</strong> become statements about this single operator $F$: rationality (Dwork/Grothendieck); the functional equation (Poincaré duality pairs $H^i$ with $H^{2d-i}$, swapping eigenvalues $\alpha\leftrightarrow q^d/\alpha$); and the <strong>Riemann hypothesis</strong> $|\alpha_{i,j}|=q^{i/2}$ for every eigenvalue of $F$ on $H^i$ (Deligne). Every one is downstream of the humble §2 fact: $x\mapsto x^p$ is a <em>natural</em> endomorphism, so it acts on every functorial invariant — in particular on cohomology — and its trace counts points.</p>
+
+  <h3>8. The rhyme: $\lambda$-rings and Adams operations $\psi^p$</h3>
+
+  <p>A <strong>$\lambda$-ring</strong> carries Adams operations $\psi^n$, ring endomorphisms with $\psi^m\psi^n=\psi^{mn}$ and $\psi^1=\mathrm{id}$. The defining congruence (Frobenius lift / Wilkerson's criterion):</p>
+
+  $$\psi^p(x)\equiv x^p \pmod{p}\qquad\text{for every prime }p.$$
+
+  <p>So $\psi^p$ is a characteristic-zero <strong>lift of Frobenius</strong>: reduce a $\lambda$-ring mod $p$ and $\psi^p$ literally becomes $x\mapsto x^p$. The Adams operations are a natural family of ring endomorphisms (natural transformations of $K(-)$), mirroring $\mathrm{Frob}$ line-for-line. This is the organizing principle of $\delta$-rings and the de Rham–Witt / prismatic story: "a Frobenius lift" is <em>the</em> extra datum, and $W(\mathbb F_q)=\mathbb Z_q$ with its natural Frobenius is the arithmetic incarnation (underlying fast point-counting à la Kedlaya/Satoh). <strong>$\mathrm{Frob}$ on char $p$, $\psi^p$ on $\lambda$-rings, and $\varphi$ on Witt vectors are the same natural endomorphism viewed in three categories.</strong></p>
+
+  <h3>9. One honest element-chase (and it simultaneously exhibits the obstruction)</h3>
+
+  <p>Take $f\colon \mathbb F_3[t]\to \mathbb F_3[u]$, $\,t\mapsto u^2+1$, in $\mathbf{CRing}_p$ with $p=3$. Chase $x=t+1$ around the naturality square.</p>
+
+  <ul>
+    <li><strong>Down then across.</strong> $f(x)=f(t)+f(1)=(u^2+1)+1=u^2+2$. Then $\mathrm{Frob}(u^2+2)=(u^2+2)^3$. By the freshman's dream (Half A, now <em>used</em> — the three middle terms collapse): $(u^2+2)^3=(u^2)^3+2^3=u^6+8=u^6+2$ in char $3$.</li>
+    <li><strong>Across then down.</strong> $\mathrm{Frob}(t+1)=(t+1)^3=t^3+1$. Then $f(t^3+1)=f(t)^3+1=(u^2+1)^3+1=(u^6+1)+1=u^6+2$.</li>
+  </ul>
+
+  <p>Both routes give $\boxed{u^6+2}$ (verified by machine: each path yields the coefficient vector $[2,0,0,0,0,0,1]$ over $\mathbb F_3$, i.e. $2 + u^6$). The square commutes, and step "$f(t)^3=f(t^3)$" was nothing but $f$ being multiplicative — naturality = the hom law, as promised. Note also $u^2+2\notin\mathrm{im}(\mathrm{Frob})$ (no cube root in $\mathbb F_3[u]$): <strong>the very chase that confirms naturality simultaneously exhibits the obstruction to a natural iso.</strong></p>
+
+  <h2>III. The Haskell module — and the exact reach of its <code>forall</code></h2>
+
+  <p>The central discipline of this module is the <strong>boundary between what constrained parametricity hands you (nothing structural beyond carrier-uniformity) and what the one-line induction on the ring-hom law must prove (the naturality square itself).</strong> Three runnable carriers — $\mathbb F_2$, $\mathbb F_4$, $\mathbb F_2[t]$ — let every claim survive an element-chase.</p>
+
+  <h3>What category, which functors, which variance</h3>
+
+  <p>Both functors in the transformation are the <strong>covariant identity functor</strong> $\mathrm{Id}: \mathbf{CRing}_p \to \mathbf{CRing}_p$. There are no contravariant turns. So:</p>
+
+  <p><strong>Because both functors are <code>Id</code>, there is no payload type to quantify over.</strong> The <code>forall a. f a -&gt; g a</code> free-theorem machinery that powers <code>reverse</code>, <code>traverse</code>, and the lens optic <em>does not apply at all</em>. The only polymorphism that buys anything is over the <strong>carrier ring</strong>, as a constraint:</p>
+
+<pre><code>frob <span class="tok-o">::</span> <span class="tok-k">forall</span> r<span class="tok-o">.</span> <span class="tok-t">CharP</span> r <span class="tok-o">=&gt;</span> r <span class="tok-o">-&gt;</span> r
+frob x <span class="tok-o">=</span> powMod (charP x) x          <span class="tok-c">-- x^p, from ring ops alone</span></code></pre>
+
+  <p>This is <strong>constrained</strong> polymorphism. Its free theorem is quantified over <code>CharP</code>-respecting relations — morally, ring homomorphisms — and that is <strong>strictly weaker</strong> than the unconstrained lever of Lesson 0005. Two further reasons it does not give the square outright: (i) the class <strong>cannot enforce the ring laws</strong> (they are per-instance obligations), so "is a hom" is not even guaranteed; and (ii) even <em>granting</em> hom-ness, the square is the morphism axiom, discharged by the induction of §II.2 — not by <code>forall</code>.</p>
+
+  <h3>Naturality = the ring-hom law, read sideways (the discharge)</h3>
+
+<pre><code>          f
+    R ---------&gt; S
+    |            |
+frob|            |frob        <span class="tok-c">-- frob_S . f  ==  f . frob_R</span>
+    v            v
+    R ---------&gt; S
+          f</code></pre>
+
+  <p>The proof is one induction on <code>p</code>, and it is <em>the</em> point:</p>
+
+<pre><code>f (frob x) = f (x · x · … · x)        <span class="tok-c">-- p factors, def of frob</span>
+           = f x · f x · … · f x      <span class="tok-c">-- f preserves (·), p−1 times</span>
+           = (f x)^p = frob (f x).     <span class="tok-c">-- def of frob</span></code></pre>
+
+  <p>Naturality is <strong>literally</strong> <code>f(x^p) = f(x)^p</code> — the <em>multiplicative</em> hom axiom on a p-fold product. The <em>additive</em> hom law plays no role. We express it both ways, as the house rules demand: as an equation in the comment, and as a QuickCheck property over an explicitly-bundled hom (the <code>Hom</code> newtype bundles the morphism so the property ranges over the morphism class the constrained free theorem talks about — and <em>only</em> that class).</p>
+
+  <h3>One-way ⇒, not a natural iso — and exactly where the iso lives</h3>
+
+  <p>The module ships two witnesses, mirroring "<code>ev</code> is iso only in finite dimensions":</p>
+
+  <ul>
+    <li><strong>Obstruction (not surjective):</strong> on $\mathbb F_2[t]$, <code>t</code> has no square root. The witness searches all polynomials of degree $\le 1$ — <em>conclusive</em>, since $\deg(q^2)=2\deg q$ is always even and can never equal $\deg(t)=1$ — and finds none with $q^2=t$. The enumerated set is exactly $\{0,1,t,1+t\}$.</li>
+    <li><strong>Where it IS iso:</strong> on a perfect ring every element has a unique $p$-th root. <code>prop_perfect_field_frob_bijective</code> enumerates $\mathbb F_4 = \mathbb F_2[w]/(w^2+w+1)$ and checks <code>frob</code> permutes it (injective because a field hom has trivial kernel; surjective because the field is finite). On $\mathbb F_4$, <code>frob</code> is the nontrivial automorphism swapping the two roots of $w^2+w+1$ — char-2 "conjugation".</li>
+  </ul>
+
+  <h3>Four adjacents, honestly typed (no phantom claims)</h3>
+
+  <ul>
+    <li><strong>Artin–Schreier</strong> <code>artinSchreier x = frob x `add` neg x</code> ($x^p - x$): an <strong>additive</strong> group endomorphism, <em>not</em> a ring hom; kernel $=\mathbb F_p$ $=$ the frob fixed points. Flagged natural for additive-group homs only.</li>
+    <li><strong>Perfection</strong> (<code>newtype Perfection</code>): the inverse limit along frob (compatible sequences $x_{i}^p = x_{i-1}$); on it <code>frob</code> gains an explicit inverse "shift the index" — the construction that makes Frob a natural iso.</li>
+    <li><strong>Adams $\psi^p$</strong> (<code>class AdamsLike</code>): $\psi^p(x)\equiv x^p \pmod p$, the $\lambda$-ring/Adams rhyme, with the axioms isolated as obligations, not free theorems.</li>
+    <li><strong>The center</strong> <code>type Center = forall r. CharP r =&gt; r -&gt; r</code> $= \mathrm{End}(\mathrm{Id})$; <code>frob</code> and <code>id</code> are two inhabitants — the Haskell spelling of "a natural endomorphism of the identity functor is an element of the center."</li>
+  </ul>
+
+  <p><strong>Required LANGUAGE pragmas:</strong> <code>ScopedTypeVariables</code> (the <code>frob :: forall r. ...</code> body refers to <code>r</code>), <code>RankNTypes</code> (the <code>Center</code> type uses <code>forall</code> in argument position), <code>FlexibleInstances</code>/<code>FlexibleContexts</code> (future-proofing the instances), <code>DerivingStrategies</code> (for <code>deriving stock</code>).</p>
+
+  <h3>The software payoff, through the corrected lens</h3>
+
+  <p>The everyday pattern is unchanged from §IV — <em>a transformation that commutes with every structure-preserving map across a boundary</em> (<code>norm ∘ f = f ∘ norm</code>) — but the <em>reason</em> is now precise: you get the commuting square because <code>norm</code>, like <code>frob</code>, is <strong>built from operations every adapter preserves</strong>, and the square is then the hom law read sideways. The course's headline slogan "parametricity is naturality" is here <strong>explicitly suspended</strong>: <code>frob</code>'s <code>forall r. CharP r</code> does not hand you the square — the induction does. <strong>The audit trail is the math, not the type</strong>, and the module's kernel comment says so.</p>
+
+  <h2>IV. Software-engineering case study: normalize-then-adapt</h2>
+
+  <p>The practical shape Frobenius teaches is this: <strong>a uniform self-map that commutes with every structure-preserving boundary crossing.</strong> You meet it constantly without naming it.</p>
+
+  <p>Consider a <code>normalize</code> function on some domain type (lowercasing an email, canonicalizing a path, reducing a fraction, NFC-normalizing Unicode) and an <code>adapter</code> <code>f</code> that maps your domain across a boundary while preserving the relevant structure (a serializer, a DTO mapping, a repository projection). The Frobenius square becomes:</p>
+
+  $$\texttt{norm} \circ f \;=\; f \circ \texttt{norm}.$$
+
+  <p><em>Normalize before or after the adapter — identically.</em> You reorder these two without a second thought; now you know <em>why</em> it is safe, and — crucially — <em>when it is not</em>. The square holds <strong>only</strong> when:</p>
+
+  <ol>
+    <li><code>norm</code> is built solely from operations <code>f</code> preserves (the analogue of "frob is built from <code>one</code> and <code>mul</code>"). The instant <code>norm</code> reaches for something <code>f</code> does not respect, the square breaks — exactly as Frobenius's additivity breaks the moment you leave commutative char-$p$ rings.</li>
+    <li><code>f</code> actually <em>is</em> a homomorphism for that structure. If your "adapter" silently drops a field or coerces a type lossily, it is not structure-preserving, and the square is a lie.</li>
+  </ol>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge</span>
+    <p>This is the engineering version of keeping <strong>Half A and Half B apart</strong>. The naturality (commuting square) is <em>cheap</em> and follows from <code>f</code> being an honest adapter. The fact that <code>norm</code> is <em>itself</em> well-behaved (idempotent, total, a genuine endomorphism) is a <em>separate</em> obligation you must discharge per implementation — the analogue of the freshman's dream. A codebase that conflates them ships the bug <code>NOTES.md</code> records from Lesson 0007: asserting "the type proves the laws for free" when the type proves only the <em>square</em>, never the <em>laws</em>.</p>
+    <p>The "perfectness" obstruction has an engineering shadow too. <code>frob</code> is invertible exactly on perfect rings; <code>normalize</code> is invertible exactly when it loses no information (a bijective canonical form). Most normalizers are <em>lossy</em> — many inputs, one canonical output — which is precisely non-injectivity (the nilpotent-collapse case), and they rarely hit every possible value, which is non-surjectivity. So the everyday <code>normalize</code> is a one-way $\Rightarrow$, not a natural iso, for <em>the same two reasons</em> Frobenius is. When you genuinely need invertibility, you build the "perfection": store enough side data to reconstruct the original (the colimit/closure move).</p>
+  </div>
+
+  <h2>V. The cross-field web</h2>
+
+  <p>The same arrow/shape reappears everywhere:</p>
+
+  <ul>
+    <li><strong>Galois theory.</strong> For $\mathbb F_{p^n}$, $\mathrm{Frob}$ generates the cyclic $\mathrm{Gal}(\mathbb F_{p^n}/\mathbb F_p)\cong\mathbb Z/n$. The room's "iso exactly on perfect / finite-reduced rings" is <em>why</em> the Galois theory of finite fields is governed by a single canonical automorphism.</li>
+    <li><strong>Arithmetic geometry / Weil conjectures.</strong> Arithmetic Frobenius on $\overline{\mathbb F}_p$-points and geometric Frobenius on $\ell$-adic $H^i_{\text{ét}}$ are mutually inverse incarnations; the eigenvalues of geometric Frobenius are the zeros/poles of the zeta function.</li>
+    <li><strong>Lefschetz trace formula.</strong> $\#X(\mathbb F_{p^n}) = \sum_i (-1)^i \operatorname{tr}(\mathrm{Frob}^n \mid H^i_{\text{ét}})$ — counting fixed points <em>is</em> computing a categorical trace of the natural endomorphism on a cohomology functor.</li>
+    <li><strong>$p$-adic Hodge theory / perfectoid spaces.</strong> Tilting $R \mapsto R^{\flat} = \varprojlim_{\mathrm{Frob}} R$ and perfection $R^{1/p^\infty}$ are the universal constructions forcing $\mathrm{Frob}$ to become an iso; Fontaine–Wintenberger and Scholze's perfectoid correspondence run on exactly the §II.4 obstruction.</li>
+    <li><strong>Algebraic topology ($\lambda$-rings, Adams operations).</strong> $\psi^p$ on K-theory satisfies $\psi^p(x)\equiv x^p \pmod p$ — the topological lift of Frobenius, a natural endomorphism of $\mathrm{Id}$ on $\lambda$-rings rhyming line-for-line.</li>
+    <li><strong>Witt vectors / crypto-arithmetic.</strong> The canonical lift of Frobenius to $W(\mathbb F_{p^n})=\mathbb Z_{p^n}$ underlies fast point-counting (Kedlaya, Satoh) — the same natural endomorphism, lifted to characteristic 0.</li>
+    <li><strong>Functional programming (parametricity).</strong> A constrained-polymorphic <code>forall r. C r =&gt; r -&gt; r</code> is a natural endomorphism of $\mathrm{Id}$ on the category of <code>C</code>-algebras (<a href="../0004-contravariant-functors-when-arrows-flip.html">Lessons 0004</a>–<a href="../0005-natural-transformations.html">0005</a>); $\mathrm{Frob}$ is the canonical <strong>non-identity</strong> such term, showing $\mathrm{End}(\mathrm{Id})$ is bigger than $\{\mathrm{id}\}$ once you constrain the quantifier — and the one place the "parametricity gives the square" reflex must be <em>disabled</em>.</li>
+    <li><strong>Category theory proper.</strong> $\mathrm{End}(\mathrm{Id}_{\mathcal C})$ is the <strong>center</strong> $Z(\mathcal C)$, a commutative monoid; $\mathrm{Frob}\in Z(\mathbf{CRing}_p)$ generalizes the literal center of a ring (one-object case) to the center of a whole category — the conceptual home of "the freshman's dream, made structural."</li>
+  </ul>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">In any commutative ring of characteristic $p$, why is $\binom{p}{k}$ divisible by $p$ for $0&lt;k&lt;p$, and what breaks for composite $n$?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">It is divisible because $p$ is the exponent; nothing special about primality.</button></li>
+      <li><button class="quiz-option">From $k\binom{p}{k}=p\binom{p-1}{k-1}$, $p\mid k\binom{p}{k}$ and $p\nmid k$ (prime), so $p\mid\binom{p}{k}$; for $n=4$, $\binom{4}{2}=6\equiv 2\pmod 4$ survives.</button></li>
+      <li><button class="quiz-option">Because $p!$ has no repeated factors, every binomial coefficient is a multiple of $p$ regardless of $k$.</button></li>
+      <li><button class="quiz-option">It follows directly from commutativity, with no condition on $p$.</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right: the identity k·C(p,k)=p·C(p-1,k-1) plus p prime (so p∤k) forces p|C(p,k). The dream is about primality, not exponents — at n=4, C(4,2)=6≡2 (mod 4) survives and (x+y)^4≠x^4+y^4."
+      data-wrong="It is the identity k·C(p,k)=p·C(p-1,k-1): since p is prime, p∤k for 0&lt;k&lt;p, so p|C(p,k). The dream is a theorem about PRIMALITY — for n=4, C(4,2)=6≡2 (mod 4) survives, so the term 2x^2y^2 does not vanish."></div>
+  </div>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">Naturality of $\mathrm{Frob}$ — the square $f\circ\mathrm{Frob}_R=\mathrm{Frob}_S\circ f$ — is logically equivalent to which property of the morphisms?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">That every $f$ is additive ($f(x+y)=f(x)+f(y)$).</button></li>
+      <li><button class="quiz-option">That every ring has characteristic $p$.</button></li>
+      <li><button class="quiz-option">That every $f$ is multiplicative ($f(xy)=f(x)f(y)$), iterated $p-1$ times — additivity is never used.</button></li>
+      <li><button class="quiz-option">That $\mathrm{Frob}$ is a bijection on every object.</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Exactly: the single step f(x^p)=f(x)^p is the multiplicative hom axiom on a p-fold product. Half B never touches additivity, and does not need char p."
+      data-wrong="It is multiplicativity: f(x^p)=f(x)^p is f(x·…·x)=f(x)·…·f(x). The additive law plays NO role in Half B, and char p is not needed for naturality — only for Half A."></div>
+  </div>
+
+  <div class="quiz" data-answer="3">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">Why is $\mathrm{Frob}$ a one-way $\Rightarrow$ rather than a natural iso, and where exactly does the iso live?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">It is always a natural iso — $x\mapsto x^p$ is invertible by taking $p$-th roots.</button></li>
+      <li><button class="quiz-option">It fails only because some rings are noncommutative.</button></li>
+      <li><button class="quiz-option">It fails only on infinite rings; every finite ring makes it iso.</button></li>
+      <li><button class="quiz-option">A NT is iso iff every component is; $\mathrm{Frob}_{\mathbb F_p[t]}$ is injective-not-surjective ($t$ has no $p$-th root) and $\mathrm{Frob}_{\mathbb F_p[\varepsilon]/(\varepsilon^p)}$ is not injective; iso exactly on perfect rings.</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right: iso is checked objectwise. On F_p[t] frob is injective but not surjective; on F_p[ε]/(ε^p) it is not injective (ε≠0, ε^p=0). It is bijective — hence iso — exactly on PERFECT rings."
+      data-wrong="Iso is objectwise. Two separate obstructions: F_p[t] (injective, not surjective: t has no p-th root) and F_p[ε]/(ε^p) (not injective: ε^p=0). Frob is iso exactly on perfect rings — injective ⟺ reduced, bijective ⟺ perfect."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 8 minutes · chase Frobenius through three carriers</span>
+    <p>Run the complete module. It defines <code>frob</code> over the <code>CharP</code> class, witnesses the freshman's dream, the naturality square against a bundled <code>Hom</code>, the non-surjectivity obstruction on $\mathbb F_2[t]$, and the bijectivity on the perfect field $\mathbb F_4$. No local GHC on this box — paste into <a href="https://play.haskell.org">https://play.haskell.org</a> and Run. (Reasoning-verified, not yet compiler-checked.)</p>
+<pre><code><span class="tok-o">{-# LANGUAGE ScopedTypeVariables   #-}</span>
+<span class="tok-o">{-# LANGUAGE RankNTypes            #-}</span>
+<span class="tok-o">{-# LANGUAGE FlexibleInstances     #-}</span>
+<span class="tok-o">{-# LANGUAGE FlexibleContexts      #-}</span>
+<span class="tok-o">{-# LANGUAGE DerivingStrategies    #-}</span>
+
+<span class="tok-c">-- | Frobenius as a NATURAL TRANSFORMATION  Frob : Id =&gt; Id  on CRing_p</span>
+<span class="tok-c">--   (commutative F_p-algebras). x |-&gt; x^p. Naturality IS the ring-hom law read</span>
+<span class="tok-c">--   sideways; it is a one-way =&gt; (not a natural iso): on F_p[t], t has no p-th</span>
+<span class="tok-c">--   root. No compiler was available on this box; every type is reasoned by hand.</span>
+<span class="tok-c">--</span>
+<span class="tok-c">--   THE CENTRAL DISCIPLINE (house rules): keep apart</span>
+<span class="tok-c">--     * Half A  -- each component frob_R is a ring HOM (needs the freshman's</span>
+<span class="tok-c">--                  dream: char p + p | C(p,k); a per-object algebra fact), and</span>
+<span class="tok-c">--     * Half B  -- the family is NATURAL (one induction on the hom law of f).</span>
+<span class="tok-c">--   Constrained parametricity over 'forall r. CharP r =&gt;' gives Half B ONLY</span>
+<span class="tok-c">--   along CharP-homomorphisms, and NOT Half A, injectivity, surjectivity, or</span>
+<span class="tok-c">--   the lambda-ring identities. Both functors are Id, so there is NO payload</span>
+<span class="tok-c">--   type to quantify -- the unconstrained 'forall a. f a -&gt; g a' lever of</span>
+<span class="tok-c">--   Lesson 0005 does not apply here. The audit trail is the MATH, not the type.</span>
+<span class="tok-k">module</span> <span class="tok-t">Frobenius</span> <span class="tok-k">where</span>
+
+<span class="tok-k">import</span> <span class="tok-t">Data.List</span> (nub, sort)
+
+<span class="tok-c">-- I. The category CRing_p as a CONSTRAINT (Id : CRing_p -&gt; CRing_p, COVARIANT;</span>
+<span class="tok-c">--    both source and target functors of Frob are this Id). The class cannot</span>
+<span class="tok-c">--    enforce the ring laws; they are per-instance obligations.</span>
+<span class="tok-k">class</span> <span class="tok-t">CharP</span> r <span class="tok-k">where</span>
+  charP     <span class="tok-o">::</span> r <span class="tok-o">-&gt;</span> <span class="tok-t">Integer</span>    <span class="tok-c">-- the prime p (value-level proxy; arg ignored)</span>
+  zero, one <span class="tok-o">::</span> r
+  add, mul  <span class="tok-o">::</span> r <span class="tok-o">-&gt;</span> r <span class="tok-o">-&gt;</span> r
+  neg       <span class="tok-o">::</span> r <span class="tok-o">-&gt;</span> r
+<span class="tok-c">-- LAWS (proved per instance, NOT by the type):</span>
+<span class="tok-c">--   (R1) (r,add,zero,neg) abelian group; (R2) (r,mul,one) commutative monoid;</span>
+<span class="tok-c">--   (R3) mul distributes over add; (R4) p . one = zero  (p = charP _).</span>
+<span class="tok-c">-- (R4) + "C(p,k) divisible by p for 0&lt;k&lt;p" =&gt; the freshman's dream.</span>
+
+<span class="tok-c">-- II. The natural transformation Frob : Id =&gt; Id. One component per object;</span>
+<span class="tok-c">--     'forall r. CharP r =&gt;' is "for every object R of CRing_p".</span>
+frob <span class="tok-o">::</span> <span class="tok-k">forall</span> r<span class="tok-o">.</span> <span class="tok-t">CharP</span> r <span class="tok-o">=&gt;</span> r <span class="tok-o">-&gt;</span> r
+frob x <span class="tok-o">=</span> powMod (charP x) x          <span class="tok-c">-- x^p, ring ops ONLY (no Int peeking)</span>
+
+powMod <span class="tok-o">::</span> <span class="tok-t">CharP</span> r <span class="tok-o">=&gt;</span> <span class="tok-t">Integer</span> <span class="tok-o">-&gt;</span> r <span class="tok-o">-&gt;</span> r
+powMod n x <span class="tok-o">=</span> go n one <span class="tok-k">where</span> go 0 a <span class="tok-o">=</span> a; go k a <span class="tok-o">=</span> go (k <span class="tok-o">-</span> 1) (a `mul` x)
+
+<span class="tok-c">-- Half A, as a runnable witness (NOT a proof): the freshman's dream.</span>
+freshmansDream <span class="tok-o">::</span> (<span class="tok-t">CharP</span> r, <span class="tok-t">Eq</span> r) <span class="tok-o">=&gt;</span> r <span class="tok-o">-&gt;</span> r <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>      <span class="tok-c">-- (x+y)^p == x^p + y^p</span>
+freshmansDream x y <span class="tok-o">=</span> frob (x `add` y) <span class="tok-o">==</span> (frob x `add` frob y)
+
+<span class="tok-c">-- III. NATURALITY = the ring-hom law, read sideways.</span>
+<span class="tok-c">--            f</span>
+<span class="tok-c">--      R ---------&gt; S</span>
+<span class="tok-c">--      |            |</span>
+<span class="tok-c">--  frob|            |frob     frob_S . f  ==  f . frob_R    (the EQUATION)</span>
+<span class="tok-c">--      v            v</span>
+<span class="tok-c">--      R ---------&gt; S</span>
+<span class="tok-c">--            f</span>
+<span class="tok-c">-- PROOF (one induction on p): f(x^p) = (f x)^p because f preserves (*).</span>
+<span class="tok-c">-- NOT a free theorem here: the additive law is unused; this is the</span>
+<span class="tok-c">-- *multiplicative* hom axiom applied to a p-fold product.</span>
+<span class="tok-k">data</span> <span class="tok-t">Hom</span> r s <span class="tok-o">=</span> <span class="tok-t">Hom</span> { runHom <span class="tok-o">::</span> r <span class="tok-o">-&gt;</span> s }    <span class="tok-c">-- caller OWES the hom laws</span>
+
+naturalitySquare <span class="tok-o">::</span> (<span class="tok-t">CharP</span> r, <span class="tok-t">CharP</span> s) <span class="tok-o">=&gt;</span> <span class="tok-t">Hom</span> r s <span class="tok-o">-&gt;</span> r <span class="tok-o">-&gt;</span> (s, s)
+naturalitySquare (<span class="tok-t">Hom</span> f) x <span class="tok-o">=</span> (frob (f x), f (frob x))   <span class="tok-c">-- (down-across, across-down)</span>
+
+prop_frob_natural <span class="tok-o">::</span> (<span class="tok-t">CharP</span> r, <span class="tok-t">CharP</span> s, <span class="tok-t">Eq</span> s) <span class="tok-o">=&gt;</span> <span class="tok-t">Hom</span> r s <span class="tok-o">-&gt;</span> r <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>   <span class="tok-c">-- QuickCheck</span>
+prop_frob_natural h x <span class="tok-o">=</span> uncurry (<span class="tok-o">==</span>) (naturalitySquare h x)
+
+<span class="tok-c">-- IV. One-way =&gt;, NOT a natural iso. Iso exactly on PERFECT rings.</span>
+<span class="tok-c">-- Obstruction: frob not surjective on F_2[t] (t has no square root). deg(q^2)</span>
+<span class="tok-c">-- = 2 deg q can never equal 1, so searching deg &lt;= 1 is conclusive.</span>
+prop_frob_endo_not_surjective_witness <span class="tok-o">::</span> <span class="tok-t">Bool</span>
+prop_frob_endo_not_surjective_witness <span class="tok-o">=</span>
+    null [ q | q <span class="tok-o">&lt;-</span> [<span class="tok-t">PolyF2</span> cs | cs <span class="tok-o">&lt;-</span> [[],[1],[0,1],[1,1]]]   <span class="tok-c">-- {0,1,t,1+t}</span>
+             , frob q <span class="tok-o">==</span> <span class="tok-t">PolyF2</span> [0,1] ]                         <span class="tok-c">-- == t ?</span>
+
+<span class="tok-c">-- Where it IS iso: a finite (hence perfect) field. frob permutes F_4.</span>
+prop_perfect_field_frob_bijective <span class="tok-o">::</span> <span class="tok-t">Bool</span>
+prop_perfect_field_frob_bijective <span class="tok-o">=</span>
+       sort (map frob universeF4) <span class="tok-o">==</span> sort universeF4
+    <span class="tok-o">&amp;&amp;</span> length (nub (map frob universeF4)) <span class="tok-o">==</span> length universeF4
+
+<span class="tok-c">-- V. Three carriers to chase elements through.</span>
+<span class="tok-k">newtype</span> <span class="tok-t">Fp</span> <span class="tok-o">=</span> <span class="tok-t">Fp</span> <span class="tok-t">Int</span> <span class="tok-k">deriving</span> stock (<span class="tok-t">Eq</span>, <span class="tok-t">Ord</span>, <span class="tok-t">Show</span>)        <span class="tok-c">-- prime field F_2</span>
+<span class="tok-k">instance</span> <span class="tok-t">CharP</span> <span class="tok-t">Fp</span> <span class="tok-k">where</span>
+  charP _           <span class="tok-o">=</span> 2
+  zero              <span class="tok-o">=</span> <span class="tok-t">Fp</span> 0;  one <span class="tok-o">=</span> <span class="tok-t">Fp</span> 1
+  add (<span class="tok-t">Fp</span> a) (<span class="tok-t">Fp</span> b) <span class="tok-o">=</span> <span class="tok-t">Fp</span> ((a <span class="tok-o">+</span> b) `mod` 2)
+  mul (<span class="tok-t">Fp</span> a) (<span class="tok-t">Fp</span> b) <span class="tok-o">=</span> <span class="tok-t">Fp</span> ((a <span class="tok-o">*</span> b) `mod` 2)
+  neg (<span class="tok-t">Fp</span> a)        <span class="tok-o">=</span> <span class="tok-t">Fp</span> (negate a `mod` 2)
+
+<span class="tok-k">data</span> <span class="tok-t">F4</span> <span class="tok-o">=</span> <span class="tok-t">F4</span> <span class="tok-t">Int</span> <span class="tok-t">Int</span> <span class="tok-k">deriving</span> stock (<span class="tok-t">Eq</span>, <span class="tok-t">Ord</span>, <span class="tok-t">Show</span>)       <span class="tok-c">-- F_2[w]/(w^2+w+1)</span>
+universeF4 <span class="tok-o">::</span> [<span class="tok-t">F4</span>]
+universeF4 <span class="tok-o">=</span> [<span class="tok-t">F4</span> a b | a <span class="tok-o">&lt;-</span> [0,1], b <span class="tok-o">&lt;-</span> [0,1]]
+<span class="tok-k">instance</span> <span class="tok-t">CharP</span> <span class="tok-t">F4</span> <span class="tok-k">where</span>
+  charP _               <span class="tok-o">=</span> 2
+  zero                  <span class="tok-o">=</span> <span class="tok-t">F4</span> 0 0;  one <span class="tok-o">=</span> <span class="tok-t">F4</span> 1 0
+  add (<span class="tok-t">F4</span> a b) (<span class="tok-t">F4</span> c d) <span class="tok-o">=</span> <span class="tok-t">F4</span> ((a <span class="tok-o">+</span> c) `mod` 2) ((b <span class="tok-o">+</span> d) `mod` 2)
+  neg p                 <span class="tok-o">=</span> p                                <span class="tok-c">-- char 2: -x = x</span>
+  mul (<span class="tok-t">F4</span> a0 a1) (<span class="tok-t">F4</span> b0 b1) <span class="tok-o">=</span>
+    <span class="tok-k">let</span> c0 <span class="tok-o">=</span> a0<span class="tok-o">*</span>b0; c1 <span class="tok-o">=</span> a0<span class="tok-o">*</span>b1 <span class="tok-o">+</span> a1<span class="tok-o">*</span>b0; hi <span class="tok-o">=</span> a1<span class="tok-o">*</span>b1         <span class="tok-c">-- w^2 = w + 1</span>
+    <span class="tok-k">in</span>  <span class="tok-t">F4</span> ((c0 <span class="tok-o">+</span> hi) `mod` 2) ((c1 <span class="tok-o">+</span> hi) `mod` 2)
+
+<span class="tok-k">newtype</span> <span class="tok-t">PolyF2</span> <span class="tok-o">=</span> <span class="tok-t">PolyF2</span> { coeffs <span class="tok-o">::</span> [<span class="tok-t">Int</span>] } <span class="tok-k">deriving</span> stock (<span class="tok-t">Show</span>)  <span class="tok-c">-- F_2[t]</span>
+<span class="tok-k">instance</span> <span class="tok-t">Eq</span> <span class="tok-t">PolyF2</span> <span class="tok-k">where</span> <span class="tok-t">PolyF2</span> a <span class="tok-o">==</span> <span class="tok-t">PolyF2</span> b <span class="tok-o">=</span> norm a <span class="tok-o">==</span> norm b
+norm <span class="tok-o">::</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> [<span class="tok-t">Int</span>]
+norm <span class="tok-o">=</span> reverse <span class="tok-o">.</span> dropWhile (<span class="tok-o">==</span> 0) <span class="tok-o">.</span> reverse <span class="tok-o">.</span> map (`mod` 2)
+<span class="tok-k">instance</span> <span class="tok-t">CharP</span> <span class="tok-t">PolyF2</span> <span class="tok-k">where</span>
+  charP _ <span class="tok-o">=</span> 2
+  zero <span class="tok-o">=</span> <span class="tok-t">PolyF2</span> [];  one <span class="tok-o">=</span> <span class="tok-t">PolyF2</span> [1];  neg p <span class="tok-o">=</span> p          <span class="tok-c">-- char 2</span>
+  add (<span class="tok-t">PolyF2</span> a) (<span class="tok-t">PolyF2</span> b) <span class="tok-o">=</span> <span class="tok-t">PolyF2</span> (norm (zipLong (<span class="tok-o">+</span>) a b))
+  mul (<span class="tok-t">PolyF2</span> a) (<span class="tok-t">PolyF2</span> b) <span class="tok-o">=</span> <span class="tok-t">PolyF2</span> (norm (convolve a b))
+zipLong <span class="tok-o">::</span> (<span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Int</span>) <span class="tok-o">-&gt;</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> [<span class="tok-t">Int</span>]
+zipLong f <span class="tok-o">=</span> go <span class="tok-k">where</span>
+  go []     ys     <span class="tok-o">=</span> ys
+  go xs     []     <span class="tok-o">=</span> xs
+  go (x:xs) (y:ys) <span class="tok-o">=</span> f x y : go xs ys
+convolve <span class="tok-o">::</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> [<span class="tok-t">Int</span>]
+convolve [] _ <span class="tok-o">=</span> []
+convolve _ [] <span class="tok-o">=</span> []
+convolve a b <span class="tok-o">=</span>
+  [ sum [ a <span class="tok-o">!!</span> i <span class="tok-o">*</span> b <span class="tok-o">!!</span> (k <span class="tok-o">-</span> i) | i <span class="tok-o">&lt;-</span> [0..k], i <span class="tok-o">&lt;</span> length a, k <span class="tok-o">-</span> i <span class="tok-o">&lt;</span> length b ]
+  | k <span class="tok-o">&lt;-</span> [0 .. length a <span class="tok-o">+</span> length b <span class="tok-o">-</span> 2] ]
+
+<span class="tok-c">-- VI. Four adjacents, honestly typed (no phantom claims).</span>
+<span class="tok-c">-- (a) Artin-Schreier: ADDITIVE cousin x^p - x; an additive-group endo, NOT a</span>
+<span class="tok-c">--     ring hom; kernel = F_p = frob fixed points. Natural for additive homs only.</span>
+artinSchreier <span class="tok-o">::</span> <span class="tok-t">CharP</span> r <span class="tok-o">=&gt;</span> r <span class="tok-o">-&gt;</span> r
+artinSchreier x <span class="tok-o">=</span> frob x `add` neg x
+<span class="tok-c">-- (b) Perfection: inverse limit along frob; where frob becomes a natural ISO.</span>
+<span class="tok-c">--     INVARIANT: frob (roots !! (i+1)) == roots !! i. Then frob has explicit</span>
+<span class="tok-c">--     inverse "drop 1" (the universal/free perfect ring receiving R).</span>
+<span class="tok-k">newtype</span> <span class="tok-t">Perfection</span> r <span class="tok-o">=</span> <span class="tok-t">Perfection</span> { roots <span class="tok-o">::</span> [r] }
+perfShiftInv <span class="tok-o">::</span> <span class="tok-t">Perfection</span> r <span class="tok-o">-&gt;</span> <span class="tok-t">Perfection</span> r     <span class="tok-c">-- the explicit Frob^{-1}</span>
+perfShiftInv (<span class="tok-t">Perfection</span> xs) <span class="tok-o">=</span> <span class="tok-t">Perfection</span> (drop 1 xs)
+<span class="tok-c">-- (c) lambda-ring / Adams rhyme: psi^p(x) === x^p (mod p); psi^p is a natural</span>
+<span class="tok-c">--     ring endomorphism whose mod-p shadow is frob. Axioms are OBLIGATIONS.</span>
+<span class="tok-k">class</span> <span class="tok-t">CharP</span> r <span class="tok-o">=&gt;</span> <span class="tok-t">AdamsLike</span> r <span class="tok-k">where</span> psiP <span class="tok-o">::</span> r <span class="tok-o">-&gt;</span> r
+<span class="tok-c">-- (d) The centre End(Id): natural endomorphisms of Id. frob and id inhabit it.</span>
+<span class="tok-k">type</span> <span class="tok-t">Center</span> <span class="tok-o">=</span> <span class="tok-k">forall</span> r<span class="tok-o">.</span> <span class="tok-t">CharP</span> r <span class="tok-o">=&gt;</span> r <span class="tok-o">-&gt;</span> r
+center <span class="tok-o">::</span> <span class="tok-t">Center</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Center</span>
+center <span class="tok-o">=</span> id        <span class="tok-c">-- names the type; 'center frob' and 'center id' both inhabit</span>
+
+<span class="tok-c">-- PARAMETRICITY vs SEPARATE PROOF (the honesty audit):</span>
+<span class="tok-c">--  * frob's free theorem is CONSTRAINED -- quantified over CharP-respecting maps</span>
+<span class="tok-c">--    only -- but the class can't enforce ring laws, so the honest statement is</span>
+<span class="tok-c">--    "IF f is a ring hom THEN the square commutes", proved by the III induction.</span>
+<span class="tok-c">--  * NOT given by parametricity: the additive law (needs (R4)+binomials),</span>
+<span class="tok-c">--    injectivity (&lt;=&gt; reduced), surjectivity (FALSE in general), psi axioms.</span>
+<span class="tok-c">--  * The unconstrained 'forall a. f a -&gt; g a' machinery does NOT apply: both</span>
+<span class="tok-c">--    functors are Id, so there is no payload to quantify -- only the carrier.</span>
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  <span class="tok-c">-- the F_3[t] -&gt; F_3[u] chase lives in §II.9; here we exercise the F_2 carriers.</span>
+  print (freshmansDream (<span class="tok-t">F4</span> 1 1) (<span class="tok-t">F4</span> 0 1))                 <span class="tok-c">-- True  (Half A on F_4)</span>
+  print (prop_frob_natural (<span class="tok-t">Hom</span> id) (<span class="tok-t">F4</span> 1 1))               <span class="tok-c">-- True  (square, id is a hom)</span>
+  print prop_frob_endo_not_surjective_witness               <span class="tok-c">-- True  (t has no sqrt in F_2[t])</span>
+  print prop_perfect_field_frob_bijective                   <span class="tok-c">-- True  (frob permutes F_4)</span>
+  print (map frob universeF4)                               <span class="tok-c">-- the char-2 conjugation on F_4</span></code></pre>
+    <p style="margin-bottom:0">All four <code>Bool</code> lines print <code>True</code>. The last line shows <code>frob</code> swapping the two roots of $w^2+w+1$ — the nontrivial Galois automorphism of $\mathbb F_4$. Cover the comments, predict each line, then Run. (Reasoning-verified, not yet compiler-checked.)</p>
+  </div>
+
+  <h2>Problems</h2>
+  <ol>
+    <li><strong>P1 — The freshman, made to sweat.</strong> Prove $(x+y)^p = x^p+y^p$ in any commutative ring of characteristic $p$ by exhibiting <em>why</em> $p \mid \binom{p}{k}$ for $0&lt;k&lt;p$ from the identity $k\binom{p}{k}=p\binom{p-1}{k-1}$. Then break it: find the smallest <em>composite</em> $n$ and a ring of characteristic $n$ where $(x+y)^n \ne x^n+y^n$, and pinpoint which binomial coefficient survives. <em>(Sting: the dream is a theorem about primality, not about exponents.)</em></li>
+    <li><strong>P2 — Naturality is the hom-law in disguise.</strong> Write out the naturality square for $\mathrm{Frob}$ against an <em>arbitrary</em> arrow $f:R\to S$ and show that asserting it commutes for all $f$ is logically equivalent to asserting that every $f$ in $\mathbf{CRing}_p$ is multiplicative. Conclude that if you <em>forgot</em> the multiplicativity axiom for morphisms, Frob's naturality square would silently re-impose it. <em>(Where does the additivity actually enter — in $\mathrm{Frob}$, or in $f$? Show it is in neither: Half B never touches additivity.)</em></li>
+    <li><strong>P3 — Find where the iso fails, twice.</strong> Exhibit one ring in $\mathbf{CRing}_p$ where $\mathrm{Frob}$ is injective-but-not-surjective and one where it is surjective-but-not-injective, and prove the kernel in the second case is precisely $\{x : x^p = 0\}$. Then prove: $\mathrm{Frob}_R$ is bijective for $R$ a <em>finite reduced</em> $\mathbb{F}_p$-algebra. <em>(Sting: "finite" and "reduced" are both load-bearing — drop either and produce a counterexample.)</em></li>
+    <li><strong>P4 — The single "inverse Frobenius" is NOT natural.</strong> Consider the candidate $\sigma_R : x \mapsto x^{1/p}$ (a chosen $p$-th root). Show that, even on rings where every element <em>has</em> a unique $p$-th root, picking roots does <strong>not</strong> assemble into a natural transformation $\mathrm{Id}\Rightarrow\mathrm{Id}$ unless the choice is the genuine inverse of $\mathrm{Frob}$ — and that no naturality-respecting choice exists on a non-perfect $R$. <em>(Trap: contrast with the contravariant world — the linear dual $V \mapsto V^{*}$ is a contravariant functor and the single map $V \to V^{*}$ is famously <strong>not</strong> natural; show the <em>same flavour of failure</em> — a non-canonical choice — recurs here, and say precisely which variance each story lives in.)</em></li>
+    <li><strong>P5 — Relative vs absolute, the square that does not commute on the nose.</strong> For an $\mathbb{F}_p$-scheme $X \to \operatorname{Spec}\mathbb{F}_p$, distinguish the <strong>absolute</strong> Frobenius $F_X : X \to X$ (identity on space, $p$-th power on $\mathcal O_X$) from the <strong>relative</strong> Frobenius $F_{X/S}: X \to X^{(p)}$. Prove $F_X$ is a natural endomorphism of $\mathrm{Id}_{\mathbf{Sch}/\mathbb{F}_p}$ but is <strong>not</strong> a morphism of $S$-schemes in general, whereas $F_{X/S}$ <em>is</em> — and explain, in one sentence, why naturality of the absolute Frob is exactly what <em>forces</em> the twist $X^{(p)}$ to appear. <em>(Where is the natural square, and over which base does it fail to commute?)</em></li>
+    <li><strong>P6 — Compute the connecting map (Artin–Schreier).</strong> For the short exact sequence of étale sheaves on $\operatorname{Spec} k$, $k$ a field of char $p$,
+      $$0 \to \mathbb{F}_p \to \mathbb{G}_a \xrightarrow{\ \mathrm{Frob}-\mathrm{id}\ } \mathbb{G}_a \to 0,$$
+      identify $\mathrm{Frob}-\mathrm{id}$ ($x \mapsto x^p - x$), prove exactness (kernel $=\mathbb{F}_p$ by Fermat; surjectivity is the étale/separable input), and compute the connecting homomorphism $\delta : k = H^0(\mathbb{G}_a) \to H^1(\mathbb{F}_p)$. Conclude $H^1_{\text{ét}} \cong k/(\mathrm{Frob}-\mathrm{id})k$ — the classification of degree-$p$ cyclic (Artin–Schreier) extensions. <em>(Sting: $\mathrm{Frob}-\mathrm{id}$ is additive and $\mathbb{F}_p$-linear precisely because $\mathrm{Frob}$ is the natural endomorphism above — the construction is <em>built from</em> the room's arrow.)</em></li>
+    <li><strong>P7 — The Haskell honesty audit.</strong> In the module of §III, identify every property whose truth follows from the <em>type</em> of <code>frob</code> (constrained parametricity) and every property that needs a <em>separate</em> proof. Specifically: (a) is <code>naturalitySquare h x</code> guaranteed for an arbitrary <code>h :: r -&gt; s</code>, or only for a <code>CharP</code>-homomorphism <code>h</code>? (b) Does any <code>forall</code> in the module prove <code>freshmansDream</code>? (c) Show that swapping <code>charP</code> from a prime to a composite would leave <code>frob</code> well-typed yet break <code>freshmansDream</code> — and that the <em>type system never noticed</em>. <em>(Sting: the whole module type-checks regardless of whether the dream holds; the dream is a runtime/mathematical fact the types are blind to.)</em></li>
+  </ol>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and ask the book</span>
+    <p>This room is <strong>not in Yukita</strong>: that intro omits lenses/Store/ends/coends/Kan extensions and stops well short of Frobenius, schemes, or the center of a category. The material here is CTFP-/algebra-grounded, so the sources are the standard external references below rather than the notebook.</p>
+    <ul>
+      <li><strong>Hartshorne, <em>Algebraic Geometry</em>, II &amp; IV / Appendix C</strong> — absolute vs relative vs arithmetic Frobenius on schemes (P5) and the Weil-conjectures statement.</li>
+      <li><strong>Milne, <em>Étale Cohomology</em> / <em>Lectures on Étale Cohomology</em> (online)</strong> — the Artin–Schreier sequence, the connecting map of P6, and the Lefschetz trace formula for Frobenius.</li>
+      <li><strong>Serre, <em>Local Fields</em> (ch. on Artin–Schreier); Lang, <em>Algebra</em> (§inseparability &amp; perfect fields)</strong> — P3/P4 (perfection, inseparability, where the iso fails).</li>
+      <li><strong>Scholze, <em>Perfectoid Spaces</em> (Publ. IHÉS 2012), §3 (tilting)</strong> — perfection and Frobenius-as-iso, the modern payoff of P3.</li>
+      <li><strong>Hazewinkel, <em>Witt vectors</em> (survey, arXiv:0804.3888)</strong> — Frobenius/Verschiebung and the lift to characteristic 0.</li>
+    </ul>
+    <p>If you want a second voice on "center of a category / $\mathrm{End}(\mathrm{Id})$", ask me to run a NotebookLM query on the Yukita notebook (<code>72491380</code>) — though note the curriculum has not yet recorded a mastery floor for this material; coverage ≠ learning, so a returned P1 or P7 answer would be the demonstration to log.</p>
+  </div>
+
+  <p class="ask-teacher">📣 You can now say <em>why</em> the freshman's dream is true, keep "each component is a hom" (Half A) apart from "the family is natural" (Half B), and explain exactly where the slogan "parametricity is naturality" must be switched off. Next room: <a href="05-the-connecting-homomorphism.html"><strong>05 · The connecting homomorphism</strong></a> — the $\delta$ of the Artin–Schreier sequence becomes a natural transformation in its own right.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li>Hartshorne, <em>Algebraic Geometry</em>, II &amp; IV / Appendix C — absolute vs relative vs arithmetic Frobenius on schemes (P5) and the Weil-conjectures statement.</li>
+      <li>Milne, <em>Étale Cohomology</em> / <em>Lectures on Étale Cohomology</em> (online) — the Artin–Schreier sequence, the connecting map of P6, and the Lefschetz trace formula for Frobenius.</li>
+      <li>Serre, <em>Local Fields</em> (ch. on Artin–Schreier); Lang, <em>Algebra</em> (§inseparability &amp; perfect fields) — P3/P4 (perfection, inseparability, where the iso fails).</li>
+      <li>Scholze, <em>Perfectoid Spaces</em> (Publ. IHÉS 2012), §3 (tilting) — perfection and Frobenius-as-iso, the modern payoff of P3.</li>
+      <li>Hazewinkel, <em>Witt vectors</em> (survey, arXiv:0804.3888) — Frobenius/Verschiebung and the lift to characteristic 0.</li>
+      <li>CTFP §1.10 (natural transformations) + course <a href="../0005-natural-transformations.html">Lesson 0005</a> — the <code>forall</code>-gives-you-the-square discipline, <em>and</em> this room as its honest exception; <a href="../0004-contravariant-functors-when-arrows-flip.html">Lesson 0004</a> for the variance bookkeeping P4 leans on; <a href="../0007-lenses-are-natural-transformations.html">Lesson 0007</a> for the precedent of "the type proves the square, never the laws."</li>
+    </ol>
+    <div class="nav-row">
+      <a href="03-sequencea-traverse.html">◂ Room 3: sequenceA &amp; traverse</a>
+      <a href="00-overview.html">Overview</a>
+      <a href="05-the-connecting-homomorphism.html">Room 5: The connecting homomorphism ▸</a>
+    </div>
+  </div>
+
+  <script src="../../assets/quiz.js"></script>
+</main>
+</body>
+</html>

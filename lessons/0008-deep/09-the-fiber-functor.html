@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Dive · The fiber functor: where the Galois group lives inside a functor</title>
+<link rel="stylesheet" href="../../assets/lesson.css">
+<script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']]},svg:{fontCache:'global'}};</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">DEEP DIVE 0008 · ROOM 9 · NATURAL TRANSFORMATIONS</p>
+    <h1>The fiber functor: where the Galois group <em>lives inside</em> a functor</h1>
+    <p class="subtitle"><em>"The Galois group acts on the fibers" is true but backwards. The Galois group is not acted on by a functor — it <strong>is</strong> the automorphism object of one, forced element for element by associativity of composition; and that forcing is a naturality square.</em></p>
+    <div class="meta">
+      <span>~26 minutes</span>
+      <span>Win: see $G = \mathrm{Aut}(\mathrm{Fib})$ as a naturality square, and know the four separate debts of the ⇒→≅ upgrade</span>
+      <span>Source: Lenstra · Szamuely · SGA 1 · Yukita §7.5</span>
+    </div>
+  </header>
+
+  <p>This is the same shape you have been circling since Lesson 0005 (a polymorphic <code>F a → G a</code> is a natural transformation, square free) and Lesson 0006 (Yoneda). Lesson 0007 saw a lens as a <code>forall f</code> collapsed by Yoneda. Here the <code>forall</code> ranges over <em>finite étale algebras</em>, the represented object is the separable closure <code>k̄</code>, and the Yoneda collapse is <strong>rigidity</strong> — the theorem that makes a profinite group out of a functor. Keep one hand on the contravariant reader <code>(- -&gt; r)</code> of Lesson 0004 throughout; the arithmetic is a special case of code you already run.</p>
+
+  <p><strong>Slogan to kill:</strong> "the Galois group acts on the fibers." True, but backwards. The action is not extra structure bolted on; it is forced, element for element, by associativity of composition, and that forcing is a naturality square. This lesson turns the slogan into theorems and is scrupulous about the one place everybody over-claims: where a <em>natural transformation</em> (⇒) quietly becomes a <em>natural isomorphism</em> (≅), and exactly what you must pay, in separate coin, for the upgrade.</p>
+
+  <h2>(i) The picture</h2>
+
+  <p><code>Spec k</code> is a single point. It has no interesting topology, no loops you can draw. And yet it has a fundamental group — the absolute Galois group <code>G = Gal(k̄/k)</code> — and that group is large, profinite, and carries the entire arithmetic of <code>k</code>. Where does a <em>point</em> hide a fundamental group?</p>
+
+  <p>The answer is the picture to hold: the loops are invisible at the point, but they become visible the moment you look at <strong>covers</strong>. A finite separable extension <code>L/k</code> is an arithmetic covering space of <code>Spec k</code>; over the (single, geometric) point it has a <em>fiber</em> — the finite set of embeddings <code>L ↪ k̄</code>. As you walk around the "loop" <code>σ ∈ G</code>, the points of that fiber get permuted: monodromy. The Galois group is the total monodromy of all finite covers at once.</p>
+
+  <p>Now the categorical upgrade. Do not study one fiber; study the <strong>fiber functor</strong> that assigns to <em>every</em> cover its fiber, compatibly. The miracle is that this single functor <code>Fib</code> remembers everything: the group <code>G</code> is recovered, with its topology, as the automorphisms of <code>Fib</code> — the symmetries of the whole coherent system of fibers. The slogan-killer is precisely this: the action of <code>G</code> on any one fiber is a shadow; the <em>group itself</em> is the automorphism object of the functor.</p>
+
+  <table>
+    <thead><tr><th>Topology</th><th>Arithmetic</th></tr></thead>
+    <tbody>
+      <tr><td>covering spaces of <code>X</code></td><td>finite étale covers of <code>Spec k</code></td></tr>
+      <tr><td>fiber over basepoint <code>b</code></td><td><code>Fib(A) = Hom_{k-alg}(A, k̄)</code></td></tr>
+      <tr><td><code>π₁(X,b)</code> acting by monodromy</td><td><code>G</code> acting on fibers by <code>x ↦ σ ∘ x</code></td></tr>
+      <tr><td>deck transformations of the universal cover</td><td><code>G = Aut(k̄/k)</code></td></tr>
+      <tr><td><code>Cov(X) ≃ π₁-Set</code></td><td><code>FÉt_k^op ≃ G-FinSet_cont</code></td></tr>
+    </tbody>
+  </table>
+
+  <p>The basepoint of the topology becomes the <strong>choice of <code>k̄</code></strong> (the fiber functor itself). Change <code>k̄</code> and you change <code>Fib</code> by a non-canonical natural iso — an inner twist — which is exactly why <code>π₁</code> is only defined up to conjugacy until you fix a basepoint. That "torsor of basepoints" is the arithmetic of why <code>G</code> is canonical only after you pick <code>k̄</code>.</p>
+
+  <h2>(ii) The precise mathematics</h2>
+
+  <h3>1. Name every category and every variance (House Rule 1)</h3>
+
+  <p>Fix a field <code>k</code>, a separable closure <code>k̄</code>, and <code>G = Gal(k̄/k)</code> the absolute Galois group.</p>
+
+  <ul>
+    <li><strong><code>FÉt_k</code></strong> — finite étale <code>k</code>-algebras (= finite products of finite <em>separable</em> field extensions of <code>k</code>). Morphisms are <code>k</code>-algebra homomorphisms. This is the <em>opposite</em> of the geometric category <code>FÉt_{Spec k}</code> of finite étale covers of <code>Spec k</code>: an algebra arrow <code>A → B</code> is the scheme arrow <code>Spec B → Spec A</code> reversed. Keep that dual in view — it is the source of every variance flip below.</li>
+    <li><strong><code>G-FinSet_cont</code></strong> — finite sets with a <strong>continuous</strong> left <code>G</code>-action (continuous = stabilizers are open = the action factors through a finite quotient <code>Gal(L/k)</code>). Morphisms are <code>G</code>-equivariant maps.</li>
+    <li><strong><code>FinSet</code></strong> — plain finite sets; forgetful <code>U : G-FinSet_cont → FinSet</code>.</li>
+  </ul>
+
+  <p><strong>The fiber functor.</strong></p>
+  $$\mathrm{Fib}(A) \;=\; \mathrm{Hom}_{k\text{-}\mathrm{alg}}(A,\ \bar k).$$
+  <p>On a morphism <code>φ : A → B</code> in <code>FÉt_k</code>, set <code>Fib(φ)(y) = y ∘ φ</code> for <code>y : B → k̄</code>. So</p>
+  $$\mathrm{Fib} : \mathsf{FÉt}_k^{\,\mathrm{op}} \to \mathsf{FinSet} \quad\text{is CONTRAVARIANT in the algebra}$$
+  <p>— it is the representable <code>Hom(-, k̄)</code>, hence contravariant in its argument (cf. the contravariant reader, Lesson 0004; the contravariant Yoneda, Yukita §7.3.2). Equivalently it is <em>covariant</em> <code>FÉt_{Spec k} → FinSet</code> on covers — the op is exactly the algebra/geometry flip. Either way <strong>watch the variance</strong>: <code>Fib(ψ ∘ φ) = Fib(φ) ∘ Fib(ψ)</code>, arrows reverse, and <code>Fib(φ)</code> is <em>pre</em>composition (a pullback of points).</p>
+
+  <p>That <code>Fib(A)</code> is <strong>finite</strong> of size <code>dim_k A</code> is the only nontrivial input: a separable <code>A</code> of dimension <code>n</code> over <code>k</code> has exactly <code>n</code> embeddings into <code>k̄</code>, by the primitive element theorem and the distinctness of the roots of a separable minimal polynomial. (This is precisely what <em>fails</em> without separability — see Problem 3.)</p>
+
+  <h3>2. The natural transformation, proved in general (House Rule 5: clean general proof, then one element-chase)</h3>
+
+  <p>For each <code>σ ∈ G</code> define a family of maps, one per algebra:</p>
+  $$\eta^\sigma_A : \mathrm{Fib}(A) \to \mathrm{Fib}(A), \qquad \eta^\sigma_A(x) = \sigma \circ x \quad (x : A \to \bar k).$$
+  <p>This is well-typed: <code>σ : k̄ → k̄</code> fixes <code>k</code> pointwise, so <code>σ ∘ x</code> is again a <code>k</code>-algebra map <code>A → k̄</code>.</p>
+
+  <div class="callout law">
+    <span class="label">Claim — η<sup>σ</sup> is a natural transformation</span>
+    <p><code>η^σ : Fib ⇒ Fib</code> is a natural transformation of contravariant functors <code>FÉt_k^op → FinSet</code> (Yukita Def. 1.9; naturality square Fig. 1.15).</p>
+    <p><strong>General proof.</strong> Take any morphism <code>φ : A → B</code> in <code>FÉt_k</code>. Naturality for a <em>contravariant</em> functor is the square below (both vertical legs point <code>B → A</code> because <code>Fib</code> reverses <code>φ</code>).</p>
+    <svg viewBox="0 0 560 240" xmlns="http://www.w3.org/2000/svg" role="img"
+         aria-label="Contravariant naturality square for the fiber functor: Fib B to Fib A by precomposition with phi, vertical legs are postcomposition with sigma"
+         style="width:100%;max-width:560px;display:block;margin:0.6rem auto 0.2rem;font-family:var(--mono);font-size:14px">
+      <defs>
+        <marker id="fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+        </marker>
+      </defs>
+      <!-- top row -->
+      <text x="90" y="55" fill="#14130f" text-anchor="middle">Fib B</text>
+      <text x="470" y="55" fill="#14130f" text-anchor="middle">Fib A</text>
+      <!-- bottom row -->
+      <text x="90" y="205" fill="#14130f" text-anchor="middle">Fib B</text>
+      <text x="470" y="205" fill="#14130f" text-anchor="middle">Fib A</text>
+      <!-- top arrow -->
+      <line x1="135" y1="50" x2="425" y2="50" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#fa)"/>
+      <text x="280" y="38" fill="#1f4d6b" text-anchor="middle" font-size="12">Fib(φ) = (− ∘ φ)</text>
+      <!-- bottom arrow -->
+      <line x1="135" y1="200" x2="425" y2="200" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#fa)"/>
+      <text x="280" y="226" fill="#1f4d6b" text-anchor="middle" font-size="12">Fib(φ) = (− ∘ φ)</text>
+      <!-- left leg -->
+      <line x1="90" y1="68" x2="90" y2="185" stroke="#7a1f12" stroke-width="1.6" marker-end="url(#fa)"/>
+      <text x="78" y="130" fill="#7a1f12" text-anchor="end" font-size="12">η<tspan baseline-shift="super" font-size="9">σ</tspan><tspan baseline-shift="sub" font-size="9">B</tspan> = (σ ∘ −)</text>
+      <!-- right leg -->
+      <line x1="470" y1="68" x2="470" y2="185" stroke="#7a1f12" stroke-width="1.6" marker-end="url(#fa)"/>
+      <text x="482" y="130" fill="#7a1f12" text-anchor="start" font-size="12">η<tspan baseline-shift="super" font-size="9">σ</tspan><tspan baseline-shift="sub" font-size="9">A</tspan> = (σ ∘ −)</text>
+    </svg>
+    <p>Chase a <em>universally quantified</em> <code>y : B → k̄</code> — not a chosen one, the generic arrow:</p>
+    $$\mathrm{Fib}(\varphi)\big(\eta^\sigma_B(y)\big) = (\sigma\circ y)\circ\varphi, \qquad \eta^\sigma_A\big(\mathrm{Fib}(\varphi)(y)\big) = \sigma\circ(y\circ\varphi).$$
+    <p>These are equal <strong>for every <code>y</code></strong> because <code>∘</code> is associative: <code>(σ ∘ y) ∘ φ = σ ∘ (y ∘ φ)</code>. ∎</p>
+    <p>Say it plainly: <strong>the naturality square is associativity of function composition, nothing more.</strong> No property of fields, of separability, or of <code>G</code> is used. This is precisely the "free" half — and §3 itemizes exactly what is <em>not</em> free.</p>
+  </div>
+
+  <p>Functoriality of <code>σ ↦ η^σ</code> is the <em>same</em> associativity read in the other variable:</p>
+  $$\eta^{\sigma\tau}_A(x)=(\sigma\tau)\circ x=\sigma\circ(\tau\circ x)=\eta^\sigma_A(\eta^\tau_A(x)),$$
+  <p>so <code>η^{στ} = η^σ ∘ η^τ</code> and <code>η^{id} = id</code>. <strong>This is a separate element-chase from naturality</strong> — a naturality square never implies the homomorphism law. Each <code>η^σ</code> is invertible with inverse <code>η^{σ⁻¹}</code>, so it lands in <em>automorphisms</em>, not mere endomorphisms. We have a <strong>group homomorphism</strong></p>
+  $$\rho: G \longrightarrow \mathrm{Aut}(\mathrm{Fib}) = \mathrm{Nat}^{\cong}(\mathrm{Fib},\mathrm{Fib}).$$
+
+  <h3>3. Where it is a natural ISO — and the three (well, four) separate debts (House Rule 2)</h3>
+
+  <p>The headline <code>G ≅ Aut(Fib)</code> is a <strong>natural isomorphism of group (indeed profinite) objects</strong>, but the iso is <em>not</em> the naturality of §2. The house rule: never let the ⇒ masquerade as ≅. It decomposes into independent statements, each needing its own proof.</p>
+
+  <p><strong>(a) <code>ρ</code> is a homomorphism.</strong> Already shown in §2 — <code>η^{στ}=η^σ∘η^τ</code>, a distinct chase from naturality. Cheap, but separate.</p>
+
+  <p><strong>(b) <code>ρ</code> is injective.</strong> If <code>η^σ = id</code> then <code>σ ∘ x = x</code> for every embedding <code>x : A → k̄</code>, all <code>A</code>. Taking <code>A = L</code> ranging over finite Galois subextensions and <code>x</code> the inclusions, <code>σ</code> fixes every element of <code>k̄ = ⋃_L L</code>, so <code>σ = id</code>. <strong>Debt paid by:</strong> <code>k̄</code> is generated by the roots the fibers see — no element of <code>k̄</code> is invisible to every <code>Fib(A)</code>. (Fails for inseparable junk; that is exactly why <code>FÉt</code> insists on <em>separable</em>.) <strong>Faithfulness is a property of the whole family, never of one component</strong> — see Problem 2, and note this is the same reason a free theorem cannot certify injectivity. <em>Injectivity is also what supplies the</em> <strong>uniqueness</strong> <em>half of surjectivity below: it is why the <code>σ</code> recovered in (c) is the unique global automorphism inducing a given <code>θ</code>.</em></p>
+
+  <p><strong>(c) <code>ρ</code> is surjective — the rigidity collapse.</strong> A natural automorphism <code>θ ∈ Aut(Fib)</code> is, a priori, a <em>coherent</em> choice — for every <code>A</code> at once — of a permutation <code>θ_A ∈ Sym(Fib A)</code> commuting with every <code>Fib(φ)</code>. A priori <code>θ</code> lives in the gigantic product <code>∏_A Sym(Fib A)</code>. Naturality is a brutal constraint that collapses that product to a single field automorphism:</p>
+
+  <div class="callout law">
+    <span class="label">The rigidity discharge (where the iso actually lives)</span>
+    <p>For each finite Galois <code>L/k</code> inside <code>k̄</code>, <code>Fib(L) = Hom_k(L, k̄)</code> is a <strong>torsor</strong> under <code>Gal(L/k)</code> (Galois acts simply transitively on embeddings). Pick the canonical inclusion <code>ι_L ∈ Fib(L)</code>. Naturality applied to the inclusions <code>L ↪ L'</code> (for <code>L ⊆ L'</code>) forces the chosen elements <code>θ_L(ι_L)</code> to be <strong>compatible</strong> across the diagram of subfields: <code>θ_{L'}(ι_{L'})</code> restricts to <code>θ_L(ι_L)</code>. A compatible family of embeddings of every finite <code>L</code> is exactly an element of</p>
+    $$\varprojlim_L \mathrm{Fib}(L) = \mathrm{Hom}_k(\bar k, \bar k) = G.$$
+    <p>Call it <code>σ</code>. One checks <code>θ = η^σ</code> on every <code>A</code> (every <code>A</code> factors through some Galois <code>L</code>). <strong>Without naturality, <code>θ</code> could permute each <code>Fib L</code> independently — <code>∏_L Sym(Fib L)</code> has no reason to be <code>G</code>. Naturality is the statement "your choice on the big field <em>determines</em> your choice on every subfield," and that compatibility is the inverse limit defining <code>G</code>.</strong> That collapse <code>∏_L Sym(Fib L) ↠ G</code> is the entire content of "the Galois group lives <strong>inside</strong> the functor."</p>
+  </div>
+
+  <p><strong>Debt paid by:</strong> rigidity of the system of roots — real algebra (normality/separability of the closure, the torsor structure of each fiber), invisible to the categorical formalism alone. <strong>Surjectivity supplies only the <em>existence</em> of a <code>σ</code> with <code>θ = η^σ</code>; its <em>uniqueness</em> is injectivity (b).</strong> Keep the two coins separate — existence is rigidity, uniqueness is no-invisible-elements.</p>
+
+  <p><strong>(d) The topology.</strong> <code>Fib</code> does not land in plain <code>FinSet</code> but in <code>G-FinSet_cont</code>, and the iso is one of <strong>topological</strong> groups, <code>G</code> carrying the profinite (Krull) topology</p>
+  $$G = \varprojlim_{L/k\ \text{finite Galois}} \mathrm{Gal}(L/k).$$
+  <p><code>Aut(Fib)</code> inherits the product/pointwise-convergence topology from <code>∏_A Sym(Fib A)</code>, the inverse limit of the finite automorphism groups of fibers, and <code>ρ</code> matches them. <strong>Debt paid by:</strong> a limit-of-finite-quotients argument. Parametricity/naturality alone give you the <em>underlying group</em> iso of (b)+(c); the topology is extra, and must be checked, because <code>Aut</code> of an infinite-dimensional object can carry a finer topology than the bare group. Forgetting it weakens the theorem to an abstract-group statement.</p>
+
+  <p><strong>Grothendieck's main equivalence</strong> packages all of this:</p>
+  $$\boxed{\ \mathrm{Fib}: \mathsf{FÉt}_k^{\,\mathrm{op}} \;\xrightarrow{\ \simeq\ }\; G\text{-}\mathsf{FinSet}_{\mathrm{cont}}\ }$$
+  <p>is an <strong>anti-equivalence of categories</strong> (an equivalence on covers <code>FÉt_{Spec k} ≃ G-FinSet_cont</code>). Connected covers ↔ transitive <code>G</code>-sets ↔ open subgroups <code>H ≤ G</code> (the cover is <code>Spec(k̄^H)</code>); this is <code>π₁^ét(Spec k) ≅ G</code>, the étale fundamental group as <code>Aut(Fib)</code>, and <code>k̄</code> itself is the "universal cover" whose deck group is <code>G</code>.</p>
+
+  <h3>4. One honest element-chase (to keep Arnold happy)</h3>
+
+  <p>Take <code>k = ℚ</code>, <code>A = ℚ[t]/(t²−2) ≅ ℚ(√2)</code>, <code>k̄ = ℚ̄ ⊂ ℂ</code>.</p>
+
+  <p><code>Fib(A) = Hom_{ℚ-alg}(A, ℚ̄)</code> has exactly <strong>two</strong> points, determined by where <code>√2</code> goes (a <code>ℚ</code>-algebra map is fixed by the image of the generator, which must be a root of <code>t²−2</code>):</p>
+  $$x_+ : \sqrt2 \mapsto +\sqrt2, \qquad x_- : \sqrt2 \mapsto -\sqrt2.$$
+  <p>Let <code>σ ∈ G</code> restrict to the nontrivial element of <code>Gal(ℚ(√2)/ℚ)</code> (e.g. complex conjugation). Then</p>
+  $$\eta^\sigma_A(x_+) = \sigma \circ x_+ : \sqrt2 \mapsto \sigma(\sqrt2) = -\sqrt2 = x_-, \qquad \eta^\sigma_A(x_-) = x_+.$$
+  <p>So <code>η^σ_A</code> is the <strong>transposition</strong> <code>(x_+ x_-)</code> — the monodromy. Now a genuine naturality square. Let <code>φ : ℚ ↪ A</code> be the structure map, so <code>Fib(φ) : Fib(A) → Fib(ℚ)</code>, and <code>Fib(ℚ) = {∗}</code> is a single point (the unique map <code>ℚ → ℚ̄</code>). Both legs land in the one-point set, so the square commutes trivially — but more sharply, <code>Fib(φ)</code> is the <strong>quotient by the <code>G</code>-action</strong>: the two roots collapsing to one point over <code>ℚ</code> is orbit-counting, <code>|Fib(A)/G| =</code> (number of connected components of <code>A</code>) <code>= 1</code> because <code>A</code> is a field.</p>
+
+  <p>Push the same chase through <code>φ : ℚ(√2) ↪ ℚ(√2,√3)</code>: the fiber jumps from <code>2</code> to <code>4</code> points; <code>η^σ</code> becomes a permutation of the four embeddings respecting which <code>√2</code> was chosen, and naturality says the restriction map <code>Fib(big) → Fib(small)</code> is <code>G</code>-equivariant — i.e. forgetting <code>√3</code> commutes with conjugating. Associativity, again, is doing all the work.</p>
+
+  <h3>5. Where the iso fails — and why "étale" is non-negotiable</h3>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p>Let <code>k = 𝔽_p(t)</code> and <code>A = k[x]/(x^p − t)</code>, a purely <strong>inseparable</strong> degree-<code>p</code> extension. In <code>k̄</code>, <code>x^p − t = (x − t^{1/p})^p</code> has a <em>single</em> root with multiplicity <code>p</code>, so</p>
+    $$|\mathrm{Hom}_{k\text{-}\mathrm{alg}}(A, \bar k)| = 1 \quad\text{even though}\quad \dim_k A = p.$$
+    <p>The fiber has the wrong size. The rigidity discharge of §3(c) breaks at the first step: <code>Fib(L)</code> is no longer a <code>Gal(L/k)</code>-torsor — it is not even of the right cardinality — so <code>Fib</code> is not faithful/exact on the category of <em>all</em> finite <code>k</code>-algebras, and <code>Aut(Fib)</code> no longer recovers <code>Gal</code>. <em>This is precisely why the source category must be <code>FÉt</code> (étale = separable).</em> The separability hypothesis of the main theorem is exactly the hypothesis this counterexample violates.</p>
+  </div>
+
+  <h3>6. Neighbors and the Tannakian jump</h3>
+
+  <ul>
+    <li><strong>Classical Galois correspondence</strong> is the <em>full-subcategory shadow</em>: restrict to connected <code>A = L</code> and recover <code>{intermediate fields} ↔ {closed subgroups}</code>, inclusion-reversing. The functor upgrade replaces a lattice anti-isomorphism with an equivalence of categories — strictly more (it remembers morphisms, not just objects).</li>
+    <li><strong><code>π₁</code> of a topos / Galois categories.</strong> A <em>Galois category</em> is any <code>𝒞</code> with a fiber functor <code>F : 𝒞 → FinSet</code> satisfying Grothendieck's axioms (SGA 1, Exp. V); then <code>𝒞 ≃ π₁-FinSet_cont</code> with <code>π₁ := Aut(F)</code>. The fiber functor's universal property is <strong>pro-representability</strong>: <code>F ≅ Hom(P̂, -)</code> for a pro-object <code>P̂ = lim P_i</code> ("universal cover"), and <code>Aut(F) = Aut(P̂)^op</code> — the abstract reason <code>Aut(Fib)</code> is profinite and the source of §3(d)'s topology.</li>
+    <li><strong>Tannaka–Krein and motivic Galois groups.</strong> Replace <code>FinSet</code> by <code>Vect_k</code> and "set" by "⊗": a fiber functor on a neutral Tannakian category <code>𝒯</code> is an exact faithful <strong>⊗-functor</strong> <code>ω : 𝒯 → Vect_k</code>, and
+    $$\mathcal T \simeq \mathrm{Rep}_k\big(\underline{\mathrm{Aut}}^\otimes(\omega)\big), \qquad G_{\mathcal T} := \underline{\mathrm{Aut}}^\otimes(\omega),$$
+    a pro-algebraic (affine group) scheme. Grothendieck's finite case is the 0-dimensional Tannakian shadow (<code>FinSet</code> = "<code>Vect</code> over <code>𝔽₁</code>"). Push <code>𝒯</code> to pure motives and <code>G_𝒯</code> is the <strong>motivic Galois group</strong>; <code>G</code> surjects onto its <code>π₀</code>. <strong>The new debt here is the monoidal constraint:</strong> in <code>FinSet</code>, <code>Aut(Fib) = G</code> already, because every set-map respects <code>×</code> — the <code>⊗</code>-constraint is <em>invisible</em>. Once fibers are vector spaces, the unconstrained <code>Aut(Fib)</code> is far too big (it permutes each isotypic component independently, a linearized <code>∏ Sym</code> over-count), and it is exactly the tensor-naturality square <code>Fib(V) ⊗ Fib(W) ≅ Fib(V ⊗ W)</code> — the <code>⊗</code> in <code>Aut^⊗</code> — that cuts the huge <code>GL</code> back down to <code>G</code>. That <code>⊗</code> is <em>not</em> free; it is the load-bearing extra hypothesis (Problem 6).</li>
+  </ul>
+
+  <div class="callout law">
+    <span class="label">The single sentence to carry away</span>
+    <p>The Galois action on root-systems is not an axiom — it is the unique thing associativity of composition <em>permits</em>; the naturality square <em>is</em> that associativity; and the upgrade from "an action exists" (⇒) to "the group is exactly the automorphisms" (≅) is paid for separately, in four coins — homomorphism (assoc again), no-invisible-elements (injectivity, which also supplies <em>uniqueness</em> of the recovered σ), rigidity-of-roots (surjectivity, which supplies <em>existence</em> of σ), and limit-of-finite-quotients (the profinite topology).</p>
+  </div>
+
+  <h2>(iii) The Haskell module: contravariant reader + Yoneda collapse + the QuickCheck law</h2>
+
+  <p>The arithmetic is a special case of a structure your code already runs. <code>Fib(A) = Hom(-, k̄)</code> is the <strong>contravariant reader</strong> <code>(A -&gt; r)</code> (Lesson 0004's <code>contramap</code>): contravariant in <code>A</code> (precomposition = <code>Fib(φ)</code>), and a "Galois element" <code>σ : r -&gt; r</code> acts by <strong>postcomposition</strong> (= <code>η^σ</code>). The module below makes <code>k̄</code> a concrete finite field so the naturality law is QuickCheck-runnable: <code>k = GF(2)</code>, <code>k̄</code>-stand-in <code>= GF(4)</code>, <code>Gal(GF4/GF2) = C₂ = {id, Frobenius}</code> with Frobenius <code>x ↦ x²</code>.</p>
+
+<pre><code><span class="tok-o">{-# LANGUAGE RankNTypes #-}</span>
+<span class="tok-o">{-# LANGUAGE EmptyDataDecls #-}</span>   <span class="tok-c">-- for `data Kbar`; GHC-default-on, listed for honesty</span>
+
+<span class="tok-c">-- The fiber functor as a contravariant representable, and the Galois group as Aut(Fib).</span>
+<span class="tok-c">--</span>
+<span class="tok-c">-- Categories (House Rule 1):</span>
+<span class="tok-c">--   Source  : finite étale k-algebras, k-algebra homs    (here: products of GF2, GF4)</span>
+<span class="tok-c">--   Target  : FinSet  (later G-FinSet_cont)</span>
+<span class="tok-c">--   Fib = Hom_{k-alg}(-, k̄) : FÉt_k^op -&gt; FinSet         -- CONTRAVARIANT in the algebra</span>
+<span class="tok-c">--   σ ∈ Gal acts by POST-composition in the k̄ slot       (the SEPARATE covariant functoriality)</span>
+<span class="tok-c">--</span>
+<span class="tok-c">--   η^σ : Fib ⇒ Fib,  η^σ_A(x) = σ ∘ x.</span>
+<span class="tok-c">--   Naturality square  ≡  associativity of (∘).</span>
+<span class="tok-k">module</span> <span class="tok-t">FiberFunctor</span> <span class="tok-k">where</span>
+
+<span class="tok-k">import</span> <span class="tok-t">Test.QuickCheck</span>
+
+<span class="tok-c">-- ---------------------------------------------------------------------------</span>
+<span class="tok-c">-- k̄ stand-in:  GF(4) = GF(2)[t]/(t²+t+1), elements {0,1,w,w²} encoded as 0..3.</span>
+<span class="tok-c">-- ---------------------------------------------------------------------------</span>
+<span class="tok-k">newtype</span> <span class="tok-t">GF4</span> <span class="tok-o">=</span> <span class="tok-t">GF4</span> <span class="tok-t">Int</span> <span class="tok-k">deriving</span> (<span class="tok-t">Eq</span>, <span class="tok-t">Ord</span>)
+
+<span class="tok-k">instance</span> <span class="tok-t">Show</span> <span class="tok-t">GF4</span> <span class="tok-k">where</span> show (<span class="tok-t">GF4</span> n) <span class="tok-o">=</span> [<span class="tok-s">"0"</span>,<span class="tok-s">"1"</span>,<span class="tok-s">"w"</span>,<span class="tok-s">"w2"</span>] <span class="tok-o">!!</span> (n <span class="tok-o">`mod`</span> <span class="tok-t">4</span>)
+<span class="tok-k">instance</span> <span class="tok-t">Arbitrary</span> <span class="tok-t">GF4</span> <span class="tok-k">where</span> arbitrary <span class="tok-o">=</span> <span class="tok-t">GF4</span> <span class="tok-o">&lt;$&gt;</span> elements [<span class="tok-t">0</span>,<span class="tok-t">1</span>,<span class="tok-t">2</span>,<span class="tok-t">3</span>]
+
+<span class="tok-c">-- Frobenius φ(x) = x²  is THE nontrivial element of Gal(GF4/GF2).</span>
+<span class="tok-c">-- On {0,1,w,w²}:  0↦0, 1↦1, w↦w², w²↦w.</span>
+frob <span class="tok-o">::</span> <span class="tok-t">GF4</span> <span class="tok-o">-&gt;</span> <span class="tok-t">GF4</span>
+frob (<span class="tok-t">GF4</span> <span class="tok-t">0</span>) <span class="tok-o">=</span> <span class="tok-t">GF4</span> <span class="tok-t">0</span>
+frob (<span class="tok-t">GF4</span> <span class="tok-t">1</span>) <span class="tok-o">=</span> <span class="tok-t">GF4</span> <span class="tok-t">1</span>
+frob (<span class="tok-t">GF4</span> <span class="tok-t">2</span>) <span class="tok-o">=</span> <span class="tok-t">GF4</span> <span class="tok-t">3</span>      <span class="tok-c">-- w  ↦ w²</span>
+frob (<span class="tok-t">GF4</span> <span class="tok-t">3</span>) <span class="tok-o">=</span> <span class="tok-t">GF4</span> <span class="tok-t">2</span>      <span class="tok-c">-- w² ↦ w</span>
+frob (<span class="tok-t">GF4</span> _) <span class="tok-o">=</span> <span class="tok-k">error</span> <span class="tok-s">"GF4 out of range"</span>
+
+<span class="tok-c">-- The Galois group  G = Gal(GF4/GF2) = { Id, Frob },  C2.</span>
+<span class="tok-k">data</span> <span class="tok-t">Gal</span> <span class="tok-o">=</span> <span class="tok-t">Id</span> <span class="tok-o">|</span> <span class="tok-t">Frob</span> <span class="tok-k">deriving</span> (<span class="tok-t">Eq</span>, <span class="tok-t">Show</span>, <span class="tok-t">Enum</span>, <span class="tok-t">Bounded</span>)
+
+runGal <span class="tok-o">::</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> (<span class="tok-t">GF4</span> <span class="tok-o">-&gt;</span> <span class="tok-t">GF4</span>)            <span class="tok-c">-- σ as an actual field automorphism k̄ → k̄</span>
+runGal <span class="tok-t">Id</span>   <span class="tok-o">=</span> <span class="tok-k">id</span>
+runGal <span class="tok-t">Frob</span> <span class="tok-o">=</span> frob
+
+<span class="tok-k">instance</span> <span class="tok-t">Arbitrary</span> <span class="tok-t">Gal</span> <span class="tok-k">where</span> arbitrary <span class="tok-o">=</span> elements [<span class="tok-t">Id</span>, <span class="tok-t">Frob</span>]
+
+<span class="tok-c">-- Frobenius² = id on a degree-2 extension; σ ↦ act σ is a group hom (NOT free; proven by this eqn).</span>
+compose <span class="tok-o">::</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Gal</span>
+compose <span class="tok-t">Id</span>   t    <span class="tok-o">=</span> t
+compose s    <span class="tok-t">Id</span>   <span class="tok-o">=</span> s
+compose <span class="tok-t">Frob</span> <span class="tok-t">Frob</span> <span class="tok-o">=</span> <span class="tok-t">Id</span>
+
+<span class="tok-c">-- ---------------------------------------------------------------------------</span>
+<span class="tok-c">-- Fib(A) = Hom_{k-alg}(A, k̄), modelled as the contravariant reader  a -&gt; GF4.</span>
+<span class="tok-c">-- ---------------------------------------------------------------------------</span>
+<span class="tok-k">newtype</span> <span class="tok-t">Fib</span> a <span class="tok-o">=</span> <span class="tok-t">Fib</span> { runFib <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">GF4</span> }
+
+<span class="tok-c">-- Contravariant functoriality in the algebra slot:  φ : A → B  ⇒  Fib(φ) : Fib B → Fib A.</span>
+<span class="tok-c">-- This is PREcomposition (a pullback of points) — the naturality VERTICAL leg.</span>
+contramapFib <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> <span class="tok-t">Fib</span> b <span class="tok-o">-&gt;</span> <span class="tok-t">Fib</span> a
+contramapFib phi (<span class="tok-t">Fib</span> y) <span class="tok-o">=</span> <span class="tok-t">Fib</span> (y <span class="tok-o">.</span> phi)
+
+<span class="tok-c">-- The natural transformation Fib ⇒ Fib induced by σ ∈ Gal:  η^σ_A(x) = σ ∘ x.</span>
+<span class="tok-c">-- Polymorphic in the algebra `a` ⇒ a single natural family (RankNTypes).</span>
+<span class="tok-k">type</span> <span class="tok-t">GalNT</span> <span class="tok-o">=</span> <span class="tok-k">forall</span> a<span class="tok-o">.</span> <span class="tok-t">Fib</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">Fib</span> a        <span class="tok-c">-- ∀a. (a -&gt; GF4) -&gt; (a -&gt; GF4)</span>
+
+act <span class="tok-o">::</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> <span class="tok-t">GalNT</span>
+act s (<span class="tok-t">Fib</span> x) <span class="tok-o">=</span> <span class="tok-t">Fib</span> (runGal s <span class="tok-o">.</span> x)           <span class="tok-c">-- POST-composition in the k̄ slot</span>
+
+<span class="tok-c">-- (Covariant) YONEDA collapse (Yukita §7.5): a natural family on a representable</span>
+<span class="tok-c">-- IS its value at id.  ∀a. (a -&gt; GF4) -&gt; f a  ≅  f GF4  via  (\t -&gt; t id).</span>
+<span class="tok-c">-- NB: this is the *covariant* Yoneda lemma, NOT CoYoneda (CoYoneda is the coend</span>
+<span class="tok-c">--   form  ∃b. (b -&gt; a, f b) ≅ f a).  The arithmetic (t id) is the same either way.</span>
+<span class="tok-c">-- fromNT unwraps the newtype Fib so the round-trip below is type-correct:</span>
+<span class="tok-c">--   `act s :: forall a. Fib a -&gt; Fib a`, whose value at id we read off as a bare GF4-&gt;GF4.</span>
+fromNT <span class="tok-o">::</span> (<span class="tok-k">forall</span> a<span class="tok-o">.</span> <span class="tok-t">Fib</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">Fib</span> a) <span class="tok-o">-&gt;</span> (<span class="tok-t">GF4</span> <span class="tok-o">-&gt;</span> <span class="tok-t">GF4</span>)
+fromNT t <span class="tok-o">=</span> runFib (t (<span class="tok-t">Fib</span> <span class="tok-k">id</span>))
+
+<span class="tok-c">-- A fully-polymorphic Yoneda collapse for any functor f (Yukita §7.5):</span>
+collapse <span class="tok-o">::</span> (<span class="tok-k">forall</span> b<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> f b) <span class="tok-o">-&gt;</span> f a
+collapse t <span class="tok-o">=</span> t <span class="tok-k">id</span>
+
+<span class="tok-c">-- ===========================================================================</span>
+<span class="tok-c">-- THE NATURALITY LAW.</span>
+<span class="tok-c">--</span>
+<span class="tok-c">-- As an EQUATION.  For all  φ : A → B  and  y : Fib B:</span>
+<span class="tok-c">--      act s (contramapFib φ y)  ==  contramapFib φ (act s y)</span>
+<span class="tok-c">--   LHS = Fib (σ . (y . φ))      RHS = Fib ((σ . y) . φ)</span>
+<span class="tok-c">--   equal by ASSOCIATIVITY of (.)  — the naturality square IS associativity. (square ONLY)</span>
+<span class="tok-c">--</span>
+<span class="tok-c">-- As a QuickCheck PROPERTY, probed across a RANDOM migration edge φ (NOT one algebra</span>
+<span class="tok-c">-- in isolation — naturality is a statement RELATING two algebras through φ).</span>
+<span class="tok-c">-- We instantiate the migration edge at A = B = Bool so only `Fun Bool Bool` and</span>
+<span class="tok-c">-- `Fun Bool GF4` need be generable (GF4 has Arbitrary but no Function/CoArbitrary</span>
+<span class="tok-c">-- instance, so `Fun GF4 _` would NOT be generable — keep all probed φ on Bool):</span>
+<span class="tok-c">-- ===========================================================================</span>
+prop_naturality <span class="tok-o">::</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Fun</span> <span class="tok-t">Bool</span> <span class="tok-t">Bool</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Fun</span> <span class="tok-t">Bool</span> <span class="tok-t">GF4</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_naturality s (<span class="tok-t">Fn</span> phi) (<span class="tok-t">Fn</span> y) a <span class="tok-o">=</span>
+  runFib (act s (contramapFib phi (<span class="tok-t">Fib</span> y))) a
+    <span class="tok-o">==</span> runFib (contramapFib phi (act s (<span class="tok-t">Fib</span> y))) a
+  <span class="tok-c">-- both sides reduce to  runGal s (y (phi a)).</span>
+
+<span class="tok-c">-- σ ↦ act σ is a GROUP HOMOMORPHISM (NOT free from the forall — proven by the equation).</span>
+prop_homomorphism <span class="tok-o">::</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> <span class="tok-t">GF4</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_homomorphism s t v <span class="tok-o">=</span>
+  runFib (act (compose s t) (<span class="tok-t">Fib</span> (\() <span class="tok-o">-&gt;</span> v))) ()
+    <span class="tok-o">==</span> runFib (act s (act t (<span class="tok-t">Fib</span> (\() <span class="tok-o">-&gt;</span> v)))) ()
+  <span class="tok-c">-- (στ)_A(x) = σ_A(τ_A(x)) at A = (), x = const v.</span>
+
+<span class="tok-c">-- INJECTIVITY G ↪ Aut(Fib): probe the natural family at A = GF4 with x = id : Fib(k̄).</span>
+<span class="tok-c">-- This reads off σ itself POINTWISE (compare GF4 values, never functions — there is no</span>
+<span class="tok-c">-- `Eq (GF4 -&gt; GF4)`).  Genuine faithfulness = distinct σ give distinct action, tested at a</span>
+<span class="tok-c">-- separating generator w = GF4 2 (frob w = w² ≠ w):  the recovered map agrees with runGal s,</span>
+<span class="tok-c">-- and Id vs Frob are distinguished there.  (Needs the WHOLE family, not one component — Prob 2.)</span>
+prop_faithful <span class="tok-o">::</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> <span class="tok-t">GF4</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_faithful s v <span class="tok-o">=</span>
+  runFib (act s (<span class="tok-t">Fib</span> <span class="tok-k">id</span>)) v <span class="tok-o">==</span> runGal s v     <span class="tok-c">-- recovered action = σ, evaluated at v</span>
+
+prop_faithful_separates <span class="tok-o">::</span> <span class="tok-t">Bool</span>                <span class="tok-c">-- distinct σ ⇒ distinct action (at generator w)</span>
+prop_faithful_separates <span class="tok-o">=</span>
+  runFib (act <span class="tok-t">Id</span> (<span class="tok-t">Fib</span> <span class="tok-k">id</span>)) (<span class="tok-t">GF4</span> <span class="tok-t">2</span>) <span class="tok-o">/=</span> runFib (act <span class="tok-t">Frob</span> (<span class="tok-t">Fib</span> <span class="tok-k">id</span>)) (<span class="tok-t">GF4</span> <span class="tok-t">2</span>)
+
+<span class="tok-c">-- YONEDA round-trip: act σ recovered from its image under fromNT. Recovery via the</span>
+<span class="tok-c">-- naturality square is the parametricity-FREE half; that the recovered GF4-&gt;GF4 is a FIELD</span>
+<span class="tok-c">-- AUTOMORPHISM (= runGal σ) is the separately-true fact.  fromNT unwraps the newtype, so</span>
+<span class="tok-c">-- `fromNT (act s)` type-checks (act s :: forall a. Fib a -&gt; Fib a).</span>
+prop_yoneda_roundtrip <span class="tok-o">::</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> <span class="tok-t">GF4</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_yoneda_roundtrip s v <span class="tok-o">=</span> fromNT (act s) v <span class="tok-o">==</span> runGal s v
+
+<span class="tok-c">-- WHAT IS NOT FREE, made undeniable: a type-correct, perfectly NATURAL endo that is NOT</span>
+<span class="tok-c">-- Galois — fromNT of an arbitrary natural endo yields some GF4-&gt;GF4 that need be neither a</span>
+<span class="tok-c">-- k-algebra hom nor invertible. Only {id, frob} are Galois. The forall does NOT carve out G.</span>
+notGalois <span class="tok-o">::</span> <span class="tok-t">GalNT</span>
+notGalois (<span class="tok-t">Fib</span> x) <span class="tok-o">=</span> <span class="tok-t">Fib</span> (<span class="tok-k">const</span> (<span class="tok-t">GF4</span> <span class="tok-t">0</span>) <span class="tok-o">.</span> x)   <span class="tok-c">-- collapses to 0; natural, but not a field map.</span>
+
+prop_notGalois_is_natural <span class="tok-o">::</span> <span class="tok-t">Fun</span> <span class="tok-t">Bool</span> <span class="tok-t">GF4</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Fun</span> <span class="tok-t">Bool</span> <span class="tok-t">Bool</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_notGalois_is_natural (<span class="tok-t">Fn</span> y) (<span class="tok-t">Fn</span> phi) a <span class="tok-o">=</span>
+  runFib (notGalois (contramapFib phi (<span class="tok-t">Fib</span> y))) a
+    <span class="tok-o">==</span> runFib (contramapFib phi (notGalois (<span class="tok-t">Fib</span> y))) a
+  <span class="tok-c">-- it STILL satisfies naturality, yet it is NOT in Gal.</span>
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  quickCheck prop_naturality
+  quickCheck prop_homomorphism
+  quickCheck prop_faithful
+  quickCheck prop_faithful_separates
+  quickCheck prop_yoneda_roundtrip
+  quickCheck prop_notGalois_is_natural</code></pre>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>What the <code>forall a.</code> does and does NOT prove (House Rules 3 &amp; 4).</strong> The rank-2 type <code>forall a. Fib a -&gt; Fib a</code> makes <code>act s</code> parametric, so parametricity/Yoneda <em>hands you the naturality square above for free</em> — and that is <strong>all</strong> it hands you. It does <strong>not</strong> prove:</p>
+    <ul>
+      <li>the <strong>homomorphism law</strong> <code>act (compose s t) = act s . act t</code> (a <em>separate</em> element-chase: <code>(s.t).x = s.(t.x)</code>, associativity again, but a different equation; <code>prop_homomorphism</code>);</li>
+      <li><strong>injectivity</strong> of <code>σ ↦ act σ</code> (needs the <em>whole family</em> of <code>a</code>, exactly Problem 2; no free theorem gives faithfulness; <code>prop_faithful</code> / <code>prop_faithful_separates</code>);</li>
+      <li><strong>surjectivity</strong> <code>Aut(Fib) ⊆ {act σ}</code> (the rigidity/inverse-limit collapse of §3(c) and Problem 4 — a genuine theorem about <code>k̄</code>, invisible to <code>Hask</code>; <code>notGalois</code> is the live counterexample);</li>
+      <li>the <strong>profinite topology</strong>, or any <strong>monoidal-morphism</strong> property.</li>
+    </ul>
+    <p>If you constrain the quantifier — <code>forall r. Monoidal r =&gt; Fib r -&gt; Fib r</code> — the free theorem you get is quantified over <code>Monoidal</code>-respecting functors <strong>only</strong>, and says nothing outside that class. The Tannakian <code>⊗</code>-version (Problem 6) is precisely that move; the extra constraint is what shrinks <code>Aut(Fib)</code> back to <code>G</code>.</p>
+    <p><strong>Pragma note.</strong> <code>RankNTypes</code> is genuinely required (for <code>GalNT</code>/<code>fromNT</code>/<code>collapse</code>). <code>EmptyDataDecls</code> is needed for the abstract <code>data Kbar</code> in §iv but is GHC-default-on, so it is listed only for honesty, not necessity. <code>ScopedTypeVariables</code> is <strong>not</strong> used anywhere and has been dropped. To probe any <code>Fun GF4 _</code> you would additionally need <code>CoArbitrary GF4</code> and <code>Function GF4</code> instances (e.g. <code>functionMap (\(GF4 n)-&gt;n) GF4</code>); since only <code>Eq/Ord/Show/Arbitrary</code> are provided, every probed <code>φ</code> is kept on <code>Bool</code>, which IS generable.</p>
+  </div>
+
+  <h2>(iv) Software-engineering case study: the fiber functor as a load-bearing invariant</h2>
+
+  <p><strong>System: a multi-environment deterministic key/identity router</strong> — the kind under a secrets manager, a multi-tenant KMS, or a deterministic test-fixture factory. The dictionary:</p>
+
+  <ul>
+    <li>A <strong>schema algebra <code>A</code></strong> = a configuration namespace, <em>presented by generators and relations exactly like a <code>k</code>-algebra</em>: generators are config keys (<code>db.host</code>, <code>svc.token</code>), relations are constraints (<code>db.url = scheme(db.host, db.port)</code>). A morphism <code>φ : A → B</code> is a <strong>schema embedding / migration</strong> (<code>B</code> refines or includes <code>A</code>).</li>
+    <li>The <strong>closure <code>k̄</code></strong> = the <strong>universal value store</strong> every concrete value lands in (a vault, a deterministic CSPRNG keyed by a master seed, the production identity provider).</li>
+    <li><strong><code>Fib(A) = Hom(A, k̄)</code></strong> = the set of all <strong>valid resolutions</strong> of namespace <code>A</code> against the store. Contravariant: migrating <code>A ↪ B</code> pulls a <code>B</code>-resolution back to an <code>A</code>-resolution by <em>forgetting the new keys</em> (<code>x ∘ φ</code>).</li>
+    <li><strong><code>G = Aut(Fib)</code></strong> = the group of <strong>global deployment automorphisms</strong>: environment swaps, region failovers, key-rotation epochs, tenant remaps. Each <code>σ</code> is one coherent reinterpretation of the <em>entire</em> store (<code>σ : k̄ → k̄</code>), acting by postcomposition <code>σ · x = σ ∘ x</code> ("re-resolve every key under the new epoch").</li>
+  </ul>
+
+  <div class="callout law">
+    <span class="label">The invariant (the property law in this domain)</span>
+    <p>Read the naturality square as</p>
+    $$\textbf{migrate-then-rotate} \;=\; \textbf{rotate-then-migrate}, \qquad \mathrm{Fib}(\varphi)(\sigma\cdot x) = \sigma\cdot \mathrm{Fib}(\varphi)(x), \quad\text{i.e.}\quad (\sigma\circ x)\circ\varphi = \sigma\circ(x\circ\varphi).$$
+    <p>Every correctness property the router needs is a corollary: <em>determinism across environments</em> (a value is the same resolved-in-<code>B</code>-then-projected as resolved-directly-in-<code>A</code>), <em>rotation safety</em> (no torn reads across a rotation boundary), and — the deep one — <strong>the rigidity (surjectivity) is what lets the router store ONE epoch token instead of a per-namespace permutation table.</strong> Because <code>Aut(Fib) ≅ G</code>, a deployment automorphism is faithfully a <em>single</em> global <code>σ</code> (one master-seed offset / one epoch number), not an independent permutation of every namespace's binding set. The central data structure — "current epoch = one value" — is <em>licensed precisely by surjectivity of <code>ρ</code></em> (existence of the single <code>σ</code>), with its uniqueness underwritten by injectivity.</p>
+  </div>
+
+  <p><strong>The bug it prevents (passes unit tests, fails in integration).</strong> To make rotation fast, an engineer memoizes it <em>per namespace</em>: for each schema <code>A</code>, a permutation <code>π_A : Fib(A) → Fib(A)</code>, populated lazily. The intended contract is <code>π_A = ρ(σ)_A</code> for one global <code>σ</code>, but nothing enforces compatibility with migrations:</p>
+  $$\pi_A \circ \mathrm{Fib}(\varphi) \;=\; \mathrm{Fib}(\varphi) \circ \pi_B \qquad\text{for every embedding } \varphi: A\to B.$$
+  <p>That equation <strong>is</strong> the naturality square; dropping it is exactly "I picked an arbitrary element of <code>∏_A Sym(Fib A)</code> instead of an element of <code>Aut(Fib)</code>." The rigidity theorem that would have collapsed the product to one <code>σ</code> was never invoked.</p>
+
+  <ul>
+    <li><strong>Unit tests pass</strong> because each <code>π_A</code> is tested <em>in isolation</em> — and each is individually a valid permutation. No single-namespace observation can detect non-naturality; naturality <em>relates two namespaces through a migration <code>φ</code></em>, which unit tests never instantiate.</li>
+    <li><strong>Integration fails.</strong> A service with schema <code>B</code> (production, extra keys) shares a sub-namespace <code>A</code> with a worker reading the projected view. They rotate to epoch <code>N+1</code>. The worker reads <code>Fib(φ)(π_B(x_B))</code> (rotate-then-project); the producer's cache serves <code>π_A(Fib(φ)(x_B))</code> (project-then-rotate, with the independently-cached <code>π_A</code>). If <code>π_A ∘ Fib(φ) ≠ Fib(φ) ∘ π_B</code>, the two services hold <strong>different secrets for the same shared key in the same epoch</strong> — a torn rotation. Symptom: intermittent auth failures <em>only across the service boundary</em>, <em>only after a rotation</em>, <em>only for keys in the image of <code>φ</code></em>. Looks like a flaky clock; is a demoted natural-transformation law.
+    <p><em>(Number-theoretic instance: <code>B = ℚ(√2,√3)</code>, <code>A = ℚ(√2)</code>. A natural <code>σ</code> (sign conjugation) must put the same sign on <code>√2</code> whether seen inside <code>B</code> or <code>A</code>. A stale per-field cache that flips <code>√2</code> in <code>A</code> but leaves the <code>√2</code>-component of <code>B</code> un-flipped violates <code>(σ∘x)∘φ = σ∘(x∘φ)</code> and hands the two services opposite <code>√2</code>.)</em></p></li>
+  </ul>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge</span>
+    <p><strong>The refactor naturality LICENSES.</strong> Once you enforce naturality, surjectivity of <code>ρ</code> (rigidity) licenses a hard consolidation: <strong>delete the per-namespace cache <code>∏_A Sym(Fib A)</code> and store a single epoch token <code>σ : k̄ → k̄</code>, applied by postcomposition at resolution time.</strong> The justification is a chain, not a hope: (1) a naturality-respecting family <em>is</em> an element of <code>Aut(Fib)</code>; (2) <strong>surjectivity</strong> of <code>ρ</code> says every such element <em>equals</em> <code>ρ(σ)</code> for <strong>some</strong> global <code>σ</code> (existence), and <strong>injectivity</strong> of <code>ρ</code> says that <code>σ</code> is <strong>unique</strong> (no two global automorphisms induce the same family) — keep the two coins separate; (3) so the whole cache carries no more information than that one <code>σ</code>, and "store one <code>σ</code>, compute <code>σ ∘ x</code> on demand" is observationally equivalent and strictly safer — the torn-rotation bug becomes <strong>unrepresentable</strong>, and <code>migrate ⇄ rotate</code> may be reordered freely (push cheap structural projections to the leaves, hoist the single semantic <code>σ</code> to the root).</p>
+  </div>
+
+<pre><code><span class="tok-o">{-# LANGUAGE RankNTypes #-}</span>
+<span class="tok-o">{-# LANGUAGE EmptyDataDecls #-}</span>   <span class="tok-c">-- for the abstract `data Kbar` below (GHC-default-on)</span>
+
+<span class="tok-k">data</span> <span class="tok-t">Kbar</span>                                          <span class="tok-c">-- the universal store (k̄)</span>
+
+<span class="tok-k">newtype</span> <span class="tok-t">Fib</span> a <span class="tok-o">=</span> <span class="tok-t">Fib</span> { runFib <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">Kbar</span> }        <span class="tok-c">-- a binding A -&gt; k̄; only pre/post-compose</span>
+
+pull <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> <span class="tok-t">Fib</span> b <span class="tok-o">-&gt;</span> <span class="tok-t">Fib</span> a                 <span class="tok-c">-- Fib(φ): PREcomposition (structural reindex)</span>
+pull phi (<span class="tok-t">Fib</span> x) <span class="tok-o">=</span> <span class="tok-t">Fib</span> (x <span class="tok-o">.</span> phi)
+
+<span class="tok-k">newtype</span> <span class="tok-t">Epoch</span> <span class="tok-o">=</span> <span class="tok-t">Epoch</span> { runEpoch <span class="tok-o">::</span> <span class="tok-t">Kbar</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Kbar</span> } <span class="tok-c">-- σ : k̄ -&gt; k̄ : ONE global endo</span>
+
+rotate <span class="tok-o">::</span> <span class="tok-t">Epoch</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Fib</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">Fib</span> a                  <span class="tok-c">-- ρ(σ)_a: POSTcomposition</span>
+rotate (<span class="tok-t">Epoch</span> s) (<span class="tok-t">Fib</span> x) <span class="tok-o">=</span> <span class="tok-t">Fib</span> (s <span class="tok-o">.</span> x)             <span class="tok-c">-- σ · x = σ ∘ x</span>
+
+<span class="tok-c">-- Naturality square, FREE from parametricity in `a`  (rotate s . pull phi = pull phi . rotate s):</span>
+<span class="tok-c">--   rotate s (pull phi (Fib x)) = Fib (s . (x . phi))</span>
+<span class="tok-c">--   pull phi (rotate s (Fib x)) = Fib ((s . x) . phi)      -- equal by associativity of (.)</span>
+<span class="tok-c">-- HONESTY (House Rule 3): the free theorem gives ONLY this square. It does NOT give that</span>
+<span class="tok-c">-- Epoch composition is respected as a law (separate assoc proof), NOR surjectivity/rigidity</span>
+<span class="tok-c">-- (Aut(Fib) ≅ Gal) — that is the Galois theorem the type ASSUMES by storing a single Epoch.</span></code></pre>
+
+  <p>The audit trail is now <em>structural</em>: there is no per-namespace <code>π_A</code> to desynchronize, because <code>rotate</code> is parametric in <code>a</code> and can only postcompose <code>s</code>. The property test that survives when you <em>must</em> keep a cache for performance is <strong>parameterized by <code>φ</code></strong> — exactly what the original lacked:</p>
+
+<pre><code><span class="tok-c">-- Tests the contract across a RANDOM migration edge, not one namespace in isolation.</span>
+prop_natural <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>) <span class="tok-o">-&gt;</span> <span class="tok-t">Epoch</span> <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> <span class="tok-t">Fib</span> b <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_natural eqOnGens s phi xB <span class="tok-o">=</span>
+  <span class="tok-k">let</span> lhs <span class="tok-o">=</span> rotate s (pull phi xB)    <span class="tok-c">-- migrate-then-rotate</span>
+      rhs <span class="tok-o">=</span> pull phi (rotate s xB)    <span class="tok-c">-- rotate-then-migrate</span>
+  <span class="tok-k">in</span> agreeOnGenerators eqOnGens lhs rhs
+  <span class="tok-c">-- a k-algebra map is determined by its action on generators; check there.</span></code></pre>
+
+  <p><strong>Second domain (same square).</strong> A polyglot serialization layer over a canonical document model. Source <code>Schema^op</code> (contravariant); <code>Fib(A) = Hom(A, Doc)</code> = valid documents of schema <code>A</code> in a universal <code>Doc</code> space; <code>G = Aut(Fib)</code> = representation transports / a global normalizer <code>σ : Doc → Doc</code> (JSON ⇄ CBOR ⇄ Protobuf, canonicalization) acting by postcomposition. The law is <strong>project-then-reformat = reformat-then-project</strong>. The integration-only bug: two services agree on a payload, agree on canonicalization in isolation (unit-green), but one canonicalizes <em>before</em> schema projection and the other <em>after</em>; if the field-dropping projection and the canonicalizer don't commute, their <strong>content hashes / signatures diverge</strong> — a signature-verification failure only at the service boundary, only after a format upgrade. The refactor: <strong>canonicalize once at the boundary with one global normalizer</strong>, reorder it freely past any projection, collapsing <code>∏_A Sym(Fib A)</code> to one <code>σ</code>. The only iso-strength claim — "one normalizer suffices" — again rests on a <em>rigidity</em> (uniqueness-of-canonical-form) statement, which, like surjectivity of <code>ρ</code>, must be proved separately and never sold as a free theorem.</p>
+
+  <h2>(v) The cross-field web (one precise sentence each)</h2>
+
+  <ul>
+    <li><strong>Covering-space topology.</strong> For a nice <code>X</code> with universal cover, <code>Fib_b : Cov(X) → π₁(X,b)-Set</code>, <code>Y ↦ p⁻¹(b)</code>, is the <em>same</em> fiber functor, and <code>Aut(Fib_b) ≅ π₁(X,b)</code> is the deck-transformation/monodromy group — Galois theory is the <code>π₀</code>-shadow, with <code>Spec k</code> a point whose "loops" are <code>G</code>.</li>
+    <li><strong>Monodromy of ODEs / local systems.</strong> Riemann–Hilbert sends a regular-singular flat connection to the monodromy action on a fiber; the <em>differential</em> Galois group is <code>Aut^⊗</code> of that fiber functor — the Tannakian arrow over <code>ℂ(z)</code> of Problem 6.</li>
+    <li><strong>Tannaka–Krein (compact groups).</strong> A compact <code>G</code> is reconstructed as <code>Aut^⊗(ω)</code> for <code>ω : Rep(G) → Vect</code> forgetting the action — identical shape, identical "<code>⊗</code>-constraint collapses the over-large <code>∏ Aut(component)</code> to <code>G</code>", with <code>FinSet</code> swapped for <code>Vect</code>.</li>
+    <li><strong>Fundamental group of a topos / Galois categories.</strong> Grothendieck axiomatized exactly this (SGA 1, Exp. V): any Galois category <code>𝒞</code> with fiber functor <code>F : 𝒞 → FinSet</code> has <code>π₁ = Aut(F)</code> profinite and <code>𝒞 ≃ π₁-FinSet_cont</code> — <code>FÉt_k</code> and <code>Cov(X)</code> are two instances of one theorem.</li>
+    <li><strong>Inverse limits / profinite completion.</strong> The collapse <code>∏_L Sym(Fib L) ↠ G = lim_L Gal(L/k)</code> is the universal property of an inverse limit appearing as <em>naturality forcing compatibility</em> — the same shape as <code>ℤ_p = lim ℤ/pⁿ</code> (compatible residues).</li>
+    <li><strong>Torsors / principal bundles / descent.</strong> Each <code>Fib(L)</code> is a <code>Gal(L/k)</code>-torsor (simply transitive, no canonical basepoint), exactly as a fiber of a principal <code>G</code>-bundle; choosing <code>ι_L</code> is a local trivialization, and naturality across <code>L ⊆ L'</code> is the cocycle/descent compatibility (the <code>L ⊗_k L</code> of the double-coset count, since the coproduct of algebras is <code>⊗_k</code>, so <code>Fib(L ⊗_k L) = Fib(L) × Fib(L)</code>).</li>
+    <li><strong>Quantum groups / Hopf algebras.</strong> A fiber functor <code>Rep(H) → Vect</code> recovers <code>H</code> by Tannaka reconstruction (a coend <code>Aut^⊗</code>); a <em>different</em> fiber functor gives a <em>twist</em> of <code>H</code> — the categorical analogue of changing the base embedding <code>k̄</code>.</li>
+    <li><strong>Representation theory of finite groups.</strong> "A virtual character is determined by its values on a generating family of subgroups" is the same naturality-forces-compatibility rigidity, restricted to the lattice of subfields ↔ subgroups via the Galois correspondence.</li>
+    <li><strong>Programming — contravariant reader / dependency injection.</strong> <code>Fib = Hom(-, k̄)</code> is the contravariant reader <code>(- -&gt; Env)</code>; a uniform reparametrization <code>σ : Env -&gt; Env</code> induces a natural endo by postcomposition, and parametricity gives only the naturality square — never that distinct <code>σ</code> give distinct transformations (that needs the whole family, Problem 2).</li>
+    <li><strong>Category theory proper — representables &amp; Yoneda.</strong> <code>Fib(-) = Hom(-, k̄)</code> is corepresented by <code>k̄</code>; <code>Nat(Hom(-,k̄), Hom(-,k̄)) ≅ End(k̄)</code> is the Yoneda computation, and <code>Aut(Fib) ≅ Aut(k̄ as a pro-object lim L)^op = G</code> is Yoneda specialized to the pro-object (the <code>^op</code> from <code>Aut(F) = Aut(P̂)^op</code>; harmless for <code>G</code> since <code>G ≅ G^op</code>, but kept for precision) — the iso <em>is</em> Yoneda for the contravariant reader, Lesson 0006 one level up.</li>
+  </ul>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="3">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">In the general proof, what single fact makes the contravariant naturality square <code>Fib(φ)(η^σ_B(y)) = η^σ_A(Fib(φ)(y))</code> commute?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Separability of the extension <code>A/k</code></button></li>
+      <li><button class="quiz-option">That <code>G</code> is profinite</button></li>
+      <li><button class="quiz-option">The primitive element theorem</button></li>
+      <li><button class="quiz-option">Associativity of function composition: <code>(σ∘y)∘φ = σ∘(y∘φ)</code></button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Exactly: both sides reduce to the same composite, equal by associativity of ∘. No field property, no separability, nothing about G — the naturality square IS associativity."
+      data-wrong="It's associativity of ∘: both legs reduce to σ∘y∘φ. No property of fields, separability, or G is used — that is the whole 'free' half, and the reason §3's debts are separate."></div>
+  </div>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">Surjectivity of <code>ρ : G → Aut(Fib)</code> (the rigidity collapse) supplies which half of the recovery of a global <code>σ</code> from a natural automorphism <code>θ</code>?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">The uniqueness of <code>σ</code> — that no two global automorphisms induce <code>θ</code></button></li>
+      <li><button class="quiz-option">The profinite topology on <code>G</code></button></li>
+      <li><button class="quiz-option">The existence of a global <code>σ</code> with <code>θ = η^σ</code></button></li>
+      <li><button class="quiz-option">The homomorphism law <code>η^{στ} = η^σ ∘ η^τ</code></button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right: surjectivity (rigidity) gives EXISTENCE of σ; uniqueness is a separate coin — it comes from injectivity (no-invisible-elements). Keep the two debts apart."
+      data-wrong="Surjectivity = rigidity gives only EXISTENCE of σ with θ = η^σ. Uniqueness is injectivity (b); the topology is debt (d); the hom law is debt (a). Four separate coins."></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">In the key-router case study, why do the per-namespace permutation caches <code>π_A</code> pass every unit test yet still tear secrets in integration?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Each <code>π_A</code> is an invalid permutation when tested alone</button></li>
+      <li><button class="quiz-option">Naturality relates two namespaces through a migration <code>φ</code>, which single-namespace unit tests never instantiate</button></li>
+      <li><button class="quiz-option">The CSPRNG seed drifts between test and production</button></li>
+      <li><button class="quiz-option">Frobenius is not its own inverse on <code>GF(4)</code></button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Yes: each π_A is individually a valid permutation, so isolation tests are green. The violated law is π_A ∘ Fib(φ) = Fib(φ) ∘ π_B — a statement about two namespaces through φ, which a per-namespace test cannot probe."
+      data-wrong="The caches are each individually valid permutations (units green). What fails is naturality across a migration φ — π_A ∘ Fib(φ) = Fib(φ) ∘ π_B — and that relates two namespaces, so single-namespace tests never see it."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 12 minutes · run the fiber functor and break the forall</span>
+    <p>Paste the complete module below and Run. Watch all six properties pass — then study <code>notGalois</code>: it is perfectly natural (<code>prop_notGalois_is_natural</code> passes) yet is <em>not</em> a Galois element, the live proof that the <code>forall</code> does not carve out <code>G</code>. No local GHC on this box — paste into <a href="https://play.haskell.org">https://play.haskell.org</a> and Run. (Reasoning-verified, not yet compiler-checked.)</p>
+<pre><code><span class="tok-o">{-# LANGUAGE RankNTypes #-}</span>
+<span class="tok-o">{-# LANGUAGE EmptyDataDecls #-}</span>   <span class="tok-c">-- for `data Kbar`; GHC-default-on, listed for honesty</span>
+
+<span class="tok-k">module</span> <span class="tok-t">FiberFunctor</span> <span class="tok-k">where</span>
+
+<span class="tok-k">import</span> <span class="tok-t">Test.QuickCheck</span>
+
+<span class="tok-c">-- k̄ stand-in:  GF(4) = GF(2)[t]/(t²+t+1), elements {0,1,w,w²} encoded as 0..3.</span>
+<span class="tok-k">newtype</span> <span class="tok-t">GF4</span> <span class="tok-o">=</span> <span class="tok-t">GF4</span> <span class="tok-t">Int</span> <span class="tok-k">deriving</span> (<span class="tok-t">Eq</span>, <span class="tok-t">Ord</span>)
+
+<span class="tok-k">instance</span> <span class="tok-t">Show</span> <span class="tok-t">GF4</span> <span class="tok-k">where</span> show (<span class="tok-t">GF4</span> n) <span class="tok-o">=</span> [<span class="tok-s">"0"</span>,<span class="tok-s">"1"</span>,<span class="tok-s">"w"</span>,<span class="tok-s">"w2"</span>] <span class="tok-o">!!</span> (n <span class="tok-o">`mod`</span> <span class="tok-t">4</span>)
+<span class="tok-k">instance</span> <span class="tok-t">Arbitrary</span> <span class="tok-t">GF4</span> <span class="tok-k">where</span> arbitrary <span class="tok-o">=</span> <span class="tok-t">GF4</span> <span class="tok-o">&lt;$&gt;</span> elements [<span class="tok-t">0</span>,<span class="tok-t">1</span>,<span class="tok-t">2</span>,<span class="tok-t">3</span>]
+
+<span class="tok-c">-- Frobenius φ(x) = x²  is THE nontrivial element of Gal(GF4/GF2).</span>
+frob <span class="tok-o">::</span> <span class="tok-t">GF4</span> <span class="tok-o">-&gt;</span> <span class="tok-t">GF4</span>
+frob (<span class="tok-t">GF4</span> <span class="tok-t">0</span>) <span class="tok-o">=</span> <span class="tok-t">GF4</span> <span class="tok-t">0</span>
+frob (<span class="tok-t">GF4</span> <span class="tok-t">1</span>) <span class="tok-o">=</span> <span class="tok-t">GF4</span> <span class="tok-t">1</span>
+frob (<span class="tok-t">GF4</span> <span class="tok-t">2</span>) <span class="tok-o">=</span> <span class="tok-t">GF4</span> <span class="tok-t">3</span>      <span class="tok-c">-- w  ↦ w²</span>
+frob (<span class="tok-t">GF4</span> <span class="tok-t">3</span>) <span class="tok-o">=</span> <span class="tok-t">GF4</span> <span class="tok-t">2</span>      <span class="tok-c">-- w² ↦ w</span>
+frob (<span class="tok-t">GF4</span> _) <span class="tok-o">=</span> <span class="tok-k">error</span> <span class="tok-s">"GF4 out of range"</span>
+
+<span class="tok-k">data</span> <span class="tok-t">Gal</span> <span class="tok-o">=</span> <span class="tok-t">Id</span> <span class="tok-o">|</span> <span class="tok-t">Frob</span> <span class="tok-k">deriving</span> (<span class="tok-t">Eq</span>, <span class="tok-t">Show</span>, <span class="tok-t">Enum</span>, <span class="tok-t">Bounded</span>)
+
+runGal <span class="tok-o">::</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> (<span class="tok-t">GF4</span> <span class="tok-o">-&gt;</span> <span class="tok-t">GF4</span>)
+runGal <span class="tok-t">Id</span>   <span class="tok-o">=</span> <span class="tok-k">id</span>
+runGal <span class="tok-t">Frob</span> <span class="tok-o">=</span> frob
+
+<span class="tok-k">instance</span> <span class="tok-t">Arbitrary</span> <span class="tok-t">Gal</span> <span class="tok-k">where</span> arbitrary <span class="tok-o">=</span> elements [<span class="tok-t">Id</span>, <span class="tok-t">Frob</span>]
+
+compose <span class="tok-o">::</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Gal</span>
+compose <span class="tok-t">Id</span>   t    <span class="tok-o">=</span> t
+compose s    <span class="tok-t">Id</span>   <span class="tok-o">=</span> s
+compose <span class="tok-t">Frob</span> <span class="tok-t">Frob</span> <span class="tok-o">=</span> <span class="tok-t">Id</span>
+
+<span class="tok-c">-- Fib(A) = Hom_{k-alg}(A, k̄), modelled as the contravariant reader  a -&gt; GF4.</span>
+<span class="tok-k">newtype</span> <span class="tok-t">Fib</span> a <span class="tok-o">=</span> <span class="tok-t">Fib</span> { runFib <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">GF4</span> }
+
+contramapFib <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> <span class="tok-t">Fib</span> b <span class="tok-o">-&gt;</span> <span class="tok-t">Fib</span> a
+contramapFib phi (<span class="tok-t">Fib</span> y) <span class="tok-o">=</span> <span class="tok-t">Fib</span> (y <span class="tok-o">.</span> phi)
+
+<span class="tok-k">type</span> <span class="tok-t">GalNT</span> <span class="tok-o">=</span> <span class="tok-k">forall</span> a<span class="tok-o">.</span> <span class="tok-t">Fib</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">Fib</span> a
+
+act <span class="tok-o">::</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> <span class="tok-t">GalNT</span>
+act s (<span class="tok-t">Fib</span> x) <span class="tok-o">=</span> <span class="tok-t">Fib</span> (runGal s <span class="tok-o">.</span> x)
+
+fromNT <span class="tok-o">::</span> (<span class="tok-k">forall</span> a<span class="tok-o">.</span> <span class="tok-t">Fib</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">Fib</span> a) <span class="tok-o">-&gt;</span> (<span class="tok-t">GF4</span> <span class="tok-o">-&gt;</span> <span class="tok-t">GF4</span>)
+fromNT t <span class="tok-o">=</span> runFib (t (<span class="tok-t">Fib</span> <span class="tok-k">id</span>))
+
+collapse <span class="tok-o">::</span> (<span class="tok-k">forall</span> b<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> f b) <span class="tok-o">-&gt;</span> f a
+collapse t <span class="tok-o">=</span> t <span class="tok-k">id</span>
+
+prop_naturality <span class="tok-o">::</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Fun</span> <span class="tok-t">Bool</span> <span class="tok-t">Bool</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Fun</span> <span class="tok-t">Bool</span> <span class="tok-t">GF4</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_naturality s (<span class="tok-t">Fn</span> phi) (<span class="tok-t">Fn</span> y) a <span class="tok-o">=</span>
+  runFib (act s (contramapFib phi (<span class="tok-t">Fib</span> y))) a
+    <span class="tok-o">==</span> runFib (contramapFib phi (act s (<span class="tok-t">Fib</span> y))) a
+
+prop_homomorphism <span class="tok-o">::</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> <span class="tok-t">GF4</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_homomorphism s t v <span class="tok-o">=</span>
+  runFib (act (compose s t) (<span class="tok-t">Fib</span> (\() <span class="tok-o">-&gt;</span> v))) ()
+    <span class="tok-o">==</span> runFib (act s (act t (<span class="tok-t">Fib</span> (\() <span class="tok-o">-&gt;</span> v)))) ()
+
+prop_faithful <span class="tok-o">::</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> <span class="tok-t">GF4</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_faithful s v <span class="tok-o">=</span>
+  runFib (act s (<span class="tok-t">Fib</span> <span class="tok-k">id</span>)) v <span class="tok-o">==</span> runGal s v
+
+prop_faithful_separates <span class="tok-o">::</span> <span class="tok-t">Bool</span>
+prop_faithful_separates <span class="tok-o">=</span>
+  runFib (act <span class="tok-t">Id</span> (<span class="tok-t">Fib</span> <span class="tok-k">id</span>)) (<span class="tok-t">GF4</span> <span class="tok-t">2</span>) <span class="tok-o">/=</span> runFib (act <span class="tok-t">Frob</span> (<span class="tok-t">Fib</span> <span class="tok-k">id</span>)) (<span class="tok-t">GF4</span> <span class="tok-t">2</span>)
+
+prop_yoneda_roundtrip <span class="tok-o">::</span> <span class="tok-t">Gal</span> <span class="tok-o">-&gt;</span> <span class="tok-t">GF4</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_yoneda_roundtrip s v <span class="tok-o">=</span> fromNT (act s) v <span class="tok-o">==</span> runGal s v
+
+notGalois <span class="tok-o">::</span> <span class="tok-t">GalNT</span>
+notGalois (<span class="tok-t">Fib</span> x) <span class="tok-o">=</span> <span class="tok-t">Fib</span> (<span class="tok-k">const</span> (<span class="tok-t">GF4</span> <span class="tok-t">0</span>) <span class="tok-o">.</span> x)
+
+prop_notGalois_is_natural <span class="tok-o">::</span> <span class="tok-t">Fun</span> <span class="tok-t">Bool</span> <span class="tok-t">GF4</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Fun</span> <span class="tok-t">Bool</span> <span class="tok-t">Bool</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_notGalois_is_natural (<span class="tok-t">Fn</span> y) (<span class="tok-t">Fn</span> phi) a <span class="tok-o">=</span>
+  runFib (notGalois (contramapFib phi (<span class="tok-t">Fib</span> y))) a
+    <span class="tok-o">==</span> runFib (contramapFib phi (notGalois (<span class="tok-t">Fib</span> y))) a
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  quickCheck prop_naturality
+  quickCheck prop_homomorphism
+  quickCheck prop_faithful
+  quickCheck prop_faithful_separates
+  quickCheck prop_yoneda_roundtrip
+  quickCheck prop_notGalois_is_natural</code></pre>
+  </div>
+
+  <h2>Problems</h2>
+  <p>They escalate: pin the variance and build a component (1); discover that a single fiber is <em>not</em> faithful, so injectivity is a property of the whole family (2); break the iso by dropping separability and locate exactly where the rigidity argument dies (3); do the surjectivity/<code>∏_L Sym ↠ G</code> collapse by hand on a 3-field lattice (4); dualize a short exact sequence of <code>G</code>-sets and feel contravariance bite on <code>L ⊗_k L</code> (5); make the Tannakian jump and find which extra <code>⊗</code>-square cuts <code>Aut(Fib)</code> back to <code>G</code> (6).</p>
+  <ol>
+    <li><strong>Pin the variance, build a component.</strong> For <code>k = ℚ</code>, <code>A = ℚ(√2)</code>, write out <code>Fib(A)</code>, the action <code>η^σ_A</code> for the nontrivial <code>σ</code>, and verify by hand that <code>Fib(φ)</code> for the structure map <code>φ : ℚ ↪ A</code> reverses arrows and lands in <code>Fib(ℚ) = {∗}</code>. Confirm <code>Fib(ψ ∘ φ) = Fib(φ) ∘ Fib(ψ)</code> on a two-step tower.</li>
+    <li><strong>One fiber is not faithful.</strong> Exhibit a single algebra <code>A</code> and two distinct <code>σ ≠ τ ∈ G</code> with <code>η^σ_A = η^τ_A</code> (so a lone component cannot detect <code>σ</code>). Conclude that injectivity of <code>ρ</code> is a statement about the <em>whole family</em> <code>{η^σ_A}_A</code>, never one <code>A</code> — and connect this to why no free theorem certifies faithfulness.</li>
+    <li><strong>Break separability, locate the death.</strong> With <code>k = 𝔽_p(t)</code>, <code>A = k[x]/(x^p − t)</code>, compute <code>|Fib(A)|</code> and compare to <code>dim_k A</code>. Pinpoint the exact line of the rigidity discharge (§3c) that fails, and explain why this forces the source category to be <code>FÉt</code>.</li>
+    <li><strong>The surjectivity collapse by hand.</strong> On the lattice <code>ℚ ⊂ ℚ(√2) ⊂ ℚ(√2,√3)</code>, list <code>Fib</code> at each field, choose canonical inclusions <code>ι_L</code>, and show by direct computation that a natural automorphism <code>θ</code> compatible across the two inclusion maps is pinned to a single element of <code>∏_L Fib(L)</code> in the inverse limit — i.e. one <code>σ ∈ Gal(ℚ(√2,√3)/ℚ)</code>.</li>
+    <li><strong>Dualize and feel contravariance.</strong> Take a short exact sequence of <code>G</code>-sets and transport it through the anti-equivalence to <code>FÉt_k</code>; track where coproducts of algebras become <code>⊗_k</code>, and compute <code>Fib(L ⊗_k L) = Fib(L) × Fib(L)</code> for <code>L = ℚ(√2)</code>, reading off the double-coset/torsor count.</li>
+    <li><strong>The Tannakian jump.</strong> Replace <code>FinSet</code> by <code>Vect_k</code> and let <code>ω : Rep_k(G) → Vect_k</code> forget the action. Show that the unconstrained <code>Aut(ω)</code> is strictly larger than <code>G</code> (it permutes isotypic components freely), and identify precisely which tensor-naturality square <code>ω(V) ⊗ ω(W) ≅ ω(V ⊗ W)</code> must be imposed to cut <code>Aut^⊗(ω)</code> back to <code>G</code>.</li>
+  </ol>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and ask the book</span>
+    <p><strong>Lenstra, <em>Galois Theory for Schemes</em></strong> (Leiden notes), §§1–5 — the cleanest statement of <code>FÉt_k ≃ {finite G-sets}</code> and <code>Aut(Fib) = π₁</code>; do its torsor exercises alongside Problems 4–5. <strong>Grothendieck, <em>SGA 1</em>, Exposé V</strong> (Catégories galoisiennes) is the abstract theorem of which this room is the simplest instance; <strong>Szamuely, <em>Galois Groups and Fundamental Groups</em></strong> (CUP, chs. 1–5) is the single best companion, weaving covering spaces, Galois theory, and étale <code>π₁</code> into one fiber-functor story. For Problem 6: <strong>Deligne–Milne, <em>Tannakian Categories</em></strong> (LNM 900), §§1–3.</p>
+    <p><strong>Yukita grounding.</strong> Yukita does not reach Galois categories or Tannaka, but it <em>does</em> ground the representable-functor and Yoneda prerequisites this room rides on — natural transformations §1.6 (Def 1.9, naturality square Fig 1.15), the Yoneda lemma §7.2–7.3, and the CoYoneda / reverse-engineering-polymorphic-functions material §7.5 behind the <code>t ↦ t id</code> collapse. Query the notebook directly for cited grounding before teaching:</p>
+<pre><code>notebooklm ask <span class="tok-s">"how does the book define natural transformations and prove the Yoneda lemma?"</span></code></pre>
+<pre><code>notebooklm ask <span class="tok-s">"does the book treat representable functors / the Yoneda embedding of Hom(-,c)?"</span></code></pre>
+  </div>
+
+  <p class="ask-teacher">📣 You can now say <em>where the Galois group lives</em> — not "it acts on the fibers" but "it <strong>is</strong> <code>Aut(Fib)</code>" — and itemize the four separate coins (homomorphism, injectivity/uniqueness, rigidity/existence, profinite topology) that upgrade the naturality ⇒ into the iso ≅, refusing to let parametricity over-claim any of them. Next door, <strong>Room 10 — Parametricity is naturality</strong> turns this whole "the <code>forall</code> gives the square for free, but nothing more" theme into the general free-theorem statement. Ask me when you want it.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li>H. W. Lenstra, <em>Galois Theory for Schemes</em> (Leiden lecture notes), §§1–5 — <code>FÉt_k ≃ {finite G-sets}</code> and <code>Aut(Fib) = π₁</code>; torsor exercises for Problems 4–5.</li>
+      <li>A. Grothendieck, <em>SGA 1</em>, Exposé V "Catégories galoisiennes" — the axiomatic theorem (any Galois category <code>𝒞</code> with fiber functor <code>F</code> has <code>π₁ = Aut(F)</code> profinite and <code>𝒞 ≃ π₁-FinSet_cont</code>) of which this room is the simplest instance.</li>
+      <li>T. Szamuely, <em>Galois Groups and Fundamental Groups</em> (Cambridge), chs. 1–5 — covering spaces, Galois theory, and étale <code>π₁</code> as one fiber-functor story; the best single companion to this room.</li>
+      <li>P. Deligne &amp; J. S. Milne, <em>Tannakian Categories</em>, in <em>Hodge Cycles, Motives, and Shimura Varieties</em> (LNM 900), §§1–3 — <code>G = Aut^⊗(ω)</code> and the motivic Galois group (Problem 6); Milne's <em>Tannakian Categories</em> notes for a gentler pass.</li>
+      <li>B. Milewski, <em>Category Theory for Programmers</em>, §2.6 "The Yoneda Embedding" — representable <code>Hom(-,c)</code> and the embedding; with Lesson 0004's contravariant-functor material, the Haskell shadow above is <code>Hom(-,k̄)</code> read through those, and the <code>t ↦ t id</code> collapse is the covariant Yoneda lemma (Yukita §7.5).</li>
+    </ol>
+    <div class="nav-row">
+      <a href="08-the-moment-map.html">◂ Room 8: The moment map</a>
+      <a href="00-overview.html">Overview</a>
+      <a href="10-parametricity-is-naturality.html">Room 10: Parametricity is naturality ▸</a>
+    </div>
+  </div>
+
+  <script src="../../assets/quiz.js"></script>
+</main>
+</body>
+</html>

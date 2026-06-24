@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson · Monads, categorically — two natural transformations on an endofunctor</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">Lesson 0011 · Part 3 · Monads</p>
+    <h1>Monads, categorically — two natural transformations on an endofunctor</h1>
+    <p class="subtitle">You use <code>flatMap</code> / <code>&gt;&gt;=</code> every day. Here's what a monad
+      <em>is</em>: an endofunctor <code>T</code> with two natural transformations — <code>return</code> and
+      <code>join</code> — obeying laws that are just the monoid laws in disguise. That's the whole "monoid in the
+      category of endofunctors."</p>
+    <div class="meta">
+      <span>~10 minutes</span>
+      <span>Win: see <code>return</code>/<code>join</code> as η/μ, and <code>&gt;&gt;=</code> as derived</span>
+      <span>Source: CTFP §3.4 · §3.6</span>
+    </div>
+  </header>
+
+  <p>You already have the operational picture — <code>&gt;&gt;=</code> (bind / <code>flatMap</code>),
+  <code>return</code> (<code>pure</code>), <code>do</code>-notation. The categorical definition is <em>smaller</em>
+  than that: just an endofunctor and two natural transformations (0005). Everything else, including
+  <code>&gt;&gt;=</code>, is derived.</p>
+
+  <h2>Two natural transformations</h2>
+
+  <p>A monad on a category <code>C</code> is an endofunctor <code>T : C → C</code> together with two natural
+  transformations.<sup class="cite"><a href="#s1">1</a></sup> Each is a <em>polymorphic</em> function, which — by
+  Lesson 0005's parametricity argument — makes it a natural transformation:</p>
+
+  <svg viewBox="0 0 620 210" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="Two natural transformations: eta from Identity to T is return; mu from T composed with T to T is join"
+       style="width:100%;max-width:560px;display:block;margin:0.5rem auto 0.2rem;font-family:var(--mono);font-size:14px">
+    <defs>
+      <marker id="ma" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+      </marker>
+    </defs>
+    <!-- eta -->
+    <rect x="40" y="30" width="250" height="150" rx="9" fill="#fcfaf2" stroke="#7a1f12" stroke-width="1.5"/>
+    <text x="165" y="58" fill="#7a1f12" text-anchor="middle" font-size="14">η  (unit)</text>
+    <text x="165" y="86" fill="#14130f" text-anchor="middle">Id  ⇒  T</text>
+    <text x="165" y="120" fill="#1f4d6b" text-anchor="middle" font-size="13">return :: a -&gt; T a</text>
+    <text x="165" y="150" fill="#57534a" text-anchor="middle" font-size="12">wrap a bare value</text>
+    <!-- mu -->
+    <rect x="330" y="30" width="250" height="150" rx="9" fill="#f2f7fa" stroke="#1f4d6b" stroke-width="1.5"/>
+    <text x="455" y="58" fill="#1f4d6b" text-anchor="middle" font-size="14">μ  (multiplication)</text>
+    <text x="455" y="86" fill="#14130f" text-anchor="middle">T ∘ T  ⇒  T</text>
+    <text x="455" y="120" fill="#1f4d6b" text-anchor="middle" font-size="13">join :: T (T a) -&gt; T a</text>
+    <text x="455" y="150" fill="#57534a" text-anchor="middle" font-size="12">flatten two layers into one</text>
+    <text x="310" y="200" fill="#57534a" text-anchor="middle" font-size="12">An endofunctor T + these two NTs (obeying the laws below) = a monad.</text>
+  </svg>
+
+  <p>CTFP writes it exactly so: a monad is "an endofunctor <code>T</code> equipped with a pair of natural
+  transformations <code>μ</code> and <code>η</code>"<sup class="cite"><a href="#s1">1</a></sup> — with
+  <code>μ = join</code>, <code>η = return</code>.</p>
+
+  <h2><code>&gt;&gt;=</code> is <em>derived</em> from <code>join</code> and <code>fmap</code></h2>
+
+  <p>The bind you reach for is not primitive — it's <code>join</code> after a map. Map the
+  monad-returning function over the structure (giving two layers), then flatten:</p>
+
+<pre><code>(<span class="tok-o">&gt;&gt;=</span>) <span class="tok-o">::</span> <span class="tok-t">Monad</span> m <span class="tok-o">=&gt;</span> m a <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> m b) <span class="tok-o">-&gt;</span> m b
+m <span class="tok-o">&gt;&gt;=</span> f <span class="tok-o">=</span> join (fmap f m)
+<span class="tok-c">--        fmap f m :: m (m b)   -- two layers</span>
+<span class="tok-c">--   join (……)    :: m b        -- μ flattens them</span>
+
+<span class="tok-c">-- and conversely, join is just bind with the identity function:</span>
+join m <span class="tok-o">=</span> m <span class="tok-o">&gt;&gt;=</span> id
+<span class="tok-c">--   join (read &quot;mu&quot;) collapses m (m a) to m a; here it's in Control.Monad</span></code></pre>
+
+  <p>So the daily <code>flatMap</code> <em>is</em> "map, then μ." Your <code>Promise.then</code>,
+  <code>Array.flatMap</code>, <code>Option.flatMap</code> are all this one move.</p>
+
+  <h2>The laws are the monoid laws</h2>
+
+  <div class="callout law">
+    <span class="label">Associativity and unit — for <code>join</code> (μ)</span>
+<pre><code><span class="tok-c">-- associativity: flattening order doesn't matter</span>
+join <span class="tok-o">.</span> join <span class="tok-o">==</span> join <span class="tok-o">.</span> fmap join     <span class="tok-c">--  μ ∘ μT  =  μ ∘ Tμ</span>
+<span class="tok-c">-- unit: wrapping then flattening is a no-op (either side)</span>
+join <span class="tok-o">.</span> return <span class="tok-o">==</span> id
+join <span class="tok-o">.</span> fmap return <span class="tok-o">==</span> id           <span class="tok-c">--  μ ∘ ηT  =  μ ∘ Tη  =  id</span></code></pre>
+    <p>Squint: an associative <em>multiplication</em> <code>μ</code> with a two-sided <em>unit</em>
+      <code>η</code>. That is the definition of a <strong>monoid</strong> — only the "elements" are layers of
+      <code>T</code>, and the "product" is collapsing two layers into one.</p>
+  </div>
+
+  <h2>"A monoid in the category of endofunctors"</h2>
+
+  <p>This is the famous line, and now it's just bookkeeping. The endofunctors on <code>C</code> form their own
+  category <code>[C, C]</code> (objects = functors, arrows = natural transformations — 0005). It is
+  <strong>monoidal</strong>: the tensor <code>⊗</code> is <em>functor composition</em> <code>∘</code>, and the
+  unit object <code>I</code> is the <em>identity functor</em> <code>Id</code>. A <strong>monoid</strong> in any
+  monoidal category is an object <code>T</code> with</p>
+
+<pre><code>μ <span class="tok-o">::</span> <span class="tok-t">T</span> ⊗ <span class="tok-t">T</span> <span class="tok-o">-&gt;</span> <span class="tok-t">T</span>      <span class="tok-c">-- here ⊗ is ∘, so this is  T∘T ⇒ T  = join</span>
+η <span class="tok-o">::</span> <span class="tok-t">I</span> <span class="tok-o">-&gt;</span> <span class="tok-t">T</span>          <span class="tok-c">-- here I is Id, so this is  Id ⇒ T   = return</span></code></pre>
+
+  <p>obeying associativity and unit. Substitute <code>⊗ = ∘</code> and <code>I = Id</code> and you get exactly
+  <code>join</code>, <code>return</code>, and the laws above. <strong>Monad = monoid in <code>[C,C]</code>.</strong>
+  Not a joke, not a coincidence — a literal instance of "monoid" with composition as the product. (Functor
+  composition is <em>strictly</em> associative and unital, so unlike the general monoidal case no associator or
+  unitors are needed.)</p>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge — you've been doing μ all along</span>
+    <p>• <strong>join is flatten:</strong> <code>Array.prototype.flat()</code> is <code>join</code> for lists;
+      a <code>Promise&lt;Promise&lt;T&gt;&gt;</code> auto-collapsing to <code>Promise&lt;T&gt;</code> is μ for promises;
+      <code>Option&lt;Option&lt;T&gt;&gt; → Option&lt;T&gt;</code> likewise. • <strong>flatMap = map then join:</strong>
+      every <code>xs.flatMap(f)</code> / <code>Effect.flatMap</code> / <code>do</code>-block desugars to
+      <code>join (fmap f xs)</code>. • <strong>Kleisli arrows</strong> <code>a -&gt; m b</code> compose with
+      <code>&gt;=&gt;</code> ("fish": <code>(a -&gt; m b) -&gt; (b -&gt; m c) -&gt; (a -&gt; m c)</code> — run the first,
+      feed its result into the second) — and they form a category whose <em>identity is <code>return</code></em>
+      and whose laws (one associativity, two unit) <em>are</em> the monad laws. • <strong>return = pure</strong> is the smallest possible
+      effect: a value with no structure around it.</p>
+    <p>So the next time someone says "a monad is just a monoid in the category of endofunctors," you can answer:
+      yes — <code>join</code> is the multiplication, <code>return</code> is the unit, and the monad laws are the
+      monoid laws. You already wrote the proof in every <code>flatMap</code>.</p>
+  </div>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">Categorically, a monad on <code>C</code> is:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">A functor <code>T</code> with one transformation <code>η</code></button></li>
+      <li><button class="quiz-option">A natural transformation between two functors</button></li>
+      <li><button class="quiz-option">An endofunctor <code>T</code> with NTs <code>η</code> (unit) and <code>μ</code> (mult)</button></li>
+      <li><button class="quiz-option">An endofunctor that is its own left adjoint</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Yes — an endofunctor T plus η : Id ⇒ T (return) and μ : T∘T ⇒ T (join), obeying associativity and unit laws."
+      data-wrong="It's an endofunctor T with two NTs: η : Id ⇒ T (return) and μ : T∘T ⇒ T (join), plus the associativity and unit laws."></div>
+  </div>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">Which Haskell functions are <code>η</code> (unit) and <code>μ</code> (multiplication)?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option"><code>η = return</code> (pure), &nbsp;<code>μ = join</code></button></li>
+      <li><button class="quiz-option"><code>η = join</code>, &nbsp;<code>μ = return</code> (pure)</button></li>
+      <li><button class="quiz-option"><code>η = fmap</code>, &nbsp;<code>μ = (&gt;&gt;=)</code> bind</button></li>
+      <li><button class="quiz-option"><code>η = (&gt;&gt;=)</code>, &nbsp;<code>μ = fmap</code> map</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right: η = return (Id ⇒ T, wrap a value), μ = join (T∘T ⇒ T, flatten two layers). And (>>=) = join . fmap."
+      data-wrong="η = return (wrap a value, Id ⇒ T) and μ = join (flatten, T∘T ⇒ T). Bind is derived: m >>= f = join (fmap f m)."></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">In "a monoid in the category of endofunctors," the tensor and unit are:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">tensor = product, unit = the terminal object</button></li>
+      <li><button class="quiz-option">tensor = functor composition, unit = <code>Identity</code></button></li>
+      <li><button class="quiz-option">tensor = the sum, unit = the initial object</button></li>
+      <li><button class="quiz-option">tensor = <code>(&gt;&gt;=)</code> bind, unit = <code>return</code></button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right: ⊗ is functor composition ∘ and I is the identity functor. Then μ : T∘T ⇒ T is join and η : Id ⇒ T is return."
+      data-wrong="The tensor is functor composition ∘ and the unit is the identity functor Id. So μ : T∘T ⇒ T = join, η : Id ⇒ T = return."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 5 minutes · watch the laws hold</span>
+    <p>This program is complete and runs as-is — no blanks. First <em>predict</em> the four lines (all
+      <code>True</code>), then paste into <a href="https://play.haskell.org/">play.haskell.org</a> and check. (No
+      local <code>runghc</code> on this box.)</p>
+<pre><code><span class="tok-k">import</span> <span class="tok-t">Control.Monad</span> (join)   <span class="tok-c">-- join :: Monad m =&gt; m (m a) -&gt; m a   (this is μ)</span>
+
+<span class="tok-c">-- (&gt;&gt;=) rebuilt from μ and fmap:   m &gt;&gt;= f  =  join (fmap f m)</span>
+bind <span class="tok-o">::</span> <span class="tok-t">Monad</span> m <span class="tok-o">=&gt;</span> m a <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> m b) <span class="tok-o">-&gt;</span> m b
+bind m f <span class="tok-o">=</span> join (fmap f m)
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  <span class="tok-c">-- our bind really is the library's (&gt;&gt;=):</span>
+  print (bind [<span class="tok-s">1</span>,<span class="tok-s">2</span>,<span class="tok-s">3</span>] (\n <span class="tok-o">-&gt;</span> [n, n<span class="tok-o">*</span><span class="tok-s">10</span>]) <span class="tok-o">==</span> ([<span class="tok-s">1</span>,<span class="tok-s">2</span>,<span class="tok-s">3</span>] <span class="tok-o">&gt;&gt;=</span> \n <span class="tok-o">-&gt;</span> [n, n<span class="tok-o">*</span><span class="tok-s">10</span>]))   <span class="tok-c">-- True</span>
+  <span class="tok-c">-- associativity of μ:   join . join  ==  join . fmap join</span>
+  <span class="tok-k">let</span> x <span class="tok-o">=</span> [[[<span class="tok-s">1</span>],[<span class="tok-s">2</span>,<span class="tok-s">3</span>]],[[<span class="tok-s">4</span>]]] <span class="tok-o">::</span> [[[<span class="tok-t">Int</span>]]]
+  print (join (join x) <span class="tok-o">==</span> join (fmap join x))                          <span class="tok-c">-- True</span>
+  <span class="tok-c">-- unit laws (one print each):  join . return == id   and   join . fmap return == id</span>
+  <span class="tok-k">let</span> xs <span class="tok-o">=</span> [<span class="tok-s">1</span>,<span class="tok-s">2</span>,<span class="tok-s">3</span>] <span class="tok-o">::</span> [<span class="tok-t">Int</span>]
+  print (join (return xs)      <span class="tok-o">==</span> xs)   <span class="tok-c">-- left  unit:  join . return == id        → True</span>
+  print (join (fmap return xs) <span class="tok-o">==</span> xs)   <span class="tok-c">-- right unit:  join . fmap return == id   → True</span></code></pre>
+    <p style="margin-bottom:0">Predict the four lines, then run. Send me what it prints — and a sentence on why
+      <code>join</code> on <code>[[[Int]]]</code> "associates."</p>
+  </div>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and ask the book</span>
+    <p><strong>CTFP §3.6 "Monads Categorically"</strong><sup class="cite"><a href="#s1">1</a></sup> — local
+      <code>src/content/3.6/monads-categorically.tex</code>. States the definition used here verbatim
+      (endofunctor <code>T</code> + NTs <code>μ = join</code>, <code>η = return</code>; the monoid-in-endofunctors
+      construction). Background: <strong>§3.4 "Monads: Programmer's Definition"</strong> (<code>&gt;&gt;=</code>,
+      <code>join</code>, <code>do</code>) and <strong>§3.5 "Monads and Effects"</strong>.</p>
+<pre><code>notebooklm ask <span class="tok-s">"how does the book derive &gt;&gt;= from join and fmap?"</span></code></pre>
+  </div>
+
+  <p class="ask-teacher">📣 You've now seen a monad from the inside: an endofunctor with <code>return</code> (η) and
+  <code>join</code> (μ), laws = monoid laws, <code>&gt;&gt;=</code> derived. Two threads still open from your
+  earlier pick — I'll take them one at a time: <strong>representable functors</strong> (the §2.4/§7.2 backfill
+  behind Yoneda) and <strong>adjunctions</strong> (where monads secretly come from: every adjunction
+  <code>F ⊣ G</code> gives a monad <code>G∘F</code>). Say <strong>next</strong> for whichever you want first.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li id="s1">Bartosz Milewski, <em>Category Theory for Programmers</em>, §3.6 "Monads Categorically"
+        (endofunctor <code>T</code>; <code>μ : T² ⇒ T</code> = <code>join</code>; <code>η : I ⇒ T</code> =
+        <code>return</code>; the monoidal category of endofunctors and monoid laws) — local
+        <code>src/content/3.6/monads-categorically.tex</code>. See also §3.4 "Monads: Programmer's Definition",
+        §3.5 "Monads and Effects". Course refs:
+        <a href="../reference/natural-transformations.html">NT card</a> ·
+        <a href="../reference/glossary.html">glossary</a>.</li>
+    </ol>
+    <div class="nav-row">
+      <a href="0010-profunctor-optics-one-shape-one-dot.html">◂ Lesson: Profunctor optics</a>
+      <a href="0005-natural-transformations.html">Revisit ▸ Natural transformations</a>
+    </div>
+  </div>
+
+  <script src="../assets/quiz.js"></script>
+</main>
+</body>
+</html>

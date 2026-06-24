@@ -1,0 +1,724 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Dive · The exterior derivative d : Ω^k ⇒ Ω^{k+1}</title>
+<link rel="stylesheet" href="../../assets/lesson.css">
+<script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']]},svg:{fontCache:'global'}};</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">DEEP DIVE 0008 · ROOM 6 · NATURAL TRANSFORMATIONS</p>
+    <h1>The exterior derivative <code>d : Ω^k ⇒ Ω^{k+1}</code></h1>
+    <p class="subtitle"><em>The multivariable chain rule was a commuting square all along — and <code>d² = 0</code> was Clairaut's theorem wearing wedge-signs.</em></p>
+    <div class="meta">
+      <span>~28 minutes</span>
+      <span>Win: read the chain rule as naturality, and know why <code>d</code> is one-way but its cohomology is an iso</span>
+      <span>Source: Kolář–Michor–Slovák · Bott–Tu · Spivak</span>
+    </div>
+  </header>
+
+  <h2>Prologue — what this room is, and why it is the sharpest one</h2>
+
+  <p>We have spent Lessons 0005–0008 learning a single reflex: read a <code>forall</code> as a <strong>naturality square</strong>, and chase one element around it. Lesson 0005 gave the square; Lesson 0006 (Yoneda) showed when a transformation is forced; Lesson 0007 (lenses) drew the scrupulous line — <em>parametricity hands you the square, never the laws, never an iso</em>. This room is the same square, but standing one universe over: not in <code>Hask</code>, but in the geometry of smooth manifolds. And it is the cleanest specimen we will ever meet, because:</p>
+
+  <ul>
+    <li>its naturality square is <strong>literally the multivariable chain rule</strong> — the one identity every sophomore computes and nobody names;</li>
+    <li>its one extra axiom <code>d² = 0</code> is <strong>literally the symmetry of mixed partials</strong> (Clairaut/Schwarz), dressed in wedge-signs;</li>
+    <li>it is genuinely a one-way <code>⇒</code> and <em>never</em> an iso between fixed degrees — the iso lives one quotient up, in cohomology, and that displacement is a theorem (de Rham), exactly the discipline Lesson 0007 drilled;</li>
+    <li>and it is <strong>unique</strong> — pinned down completely by "natural + graded derivation + <code>d²=0</code> + agrees with <code>d</code> on functions" (Kolář–Michor–Slovák). Naturality is so strong a constraint here that it leaves a <em>finite-dimensional</em> space of candidates, and <code>d</code> is the only one.</li>
+  </ul>
+
+  <p>Arnold's standing rule from Lesson 0008 still binds us: <strong>no naturality square is admitted without one honest element-chase.</strong> We pay that debt in §II.8 with <code>f(x,y)=x²y</code>, by hand.</p>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p>A word of honest framing before we start, because it is the whole moral. In <code>Hask</code>, parametricity is a <em>theorem</em> (Reynolds/Wadler) that hands you the square for free. <strong>There is no parametricity theorem for smooth manifolds.</strong> So here the square is <em>earned</em> — it is the chain rule, proved — not free. The Haskell module in §III reverses this: there the <code>forall</code> <em>does</em> buy the square for free, and the disanalogy is the lesson. Hold that contrast; we return to it at every turn.</p>
+  </div>
+
+  <h2>I. The picture — "compute then convert = convert then compute"</h2>
+
+  <p>Strip the geometry away and the claim is a slogan about pipelines:</p>
+
+  <blockquote><strong>Differentiate-then-pull-back equals pull-back-then-differentiate.</strong></blockquote>
+
+  <p>Picture a scalar field — a pressure, a potential, a height map — living on one grid <code>N</code>. You want its gradient, delivered onto a <em>different</em> grid <code>M</code> (a coarser display grid, another model's mesh, a reprojected chart). There are two routes:</p>
+
+  <ul>
+    <li><strong>compute-then-convert:</strong> take the gradient on <code>N</code>, then resample/reproject it onto <code>M</code>;</li>
+    <li><strong>convert-then-compute:</strong> resample the scalar field onto <code>M</code>, then take the gradient there.</li>
+  </ul>
+
+  <p>The theorem of this room is that <em>these two routes agree</em> — and they agree <strong>for the same reason the chain rule holds</strong>. Draw the two routes as the two ways around a square and you have drawn naturality. The reprojection map is a <em>pullback</em> (it runs backwards — §II.1), the gradient is the <em>component of a natural transformation</em>, and "the two routes agree" is "the square commutes."</p>
+
+  <table>
+    <thead><tr><th>domain word</th><th>category word</th></tr></thead>
+    <tbody>
+      <tr><td>reproject / resample a field (apply <code>f*</code>)</td><td>the functor's action on a morphism</td></tr>
+      <tr><td>differentiate (grad / curl / div)</td><td>the component <code>d_M</code> of the transformation <code>d</code></td></tr>
+      <tr><td><strong>differentiate-then-reproject = reproject-then-differentiate</strong></td><td>the naturality square commutes</td></tr>
+    </tbody>
+  </table>
+
+  <p>This is not a metaphor we will drop. §IV shows that when an engineer <em>breaks</em> this square — resamples a vector field component-wise with a stencil that doesn't know about the reprojection — they manufacture <strong>spurious curl out of a gradient</strong> and <strong>leak flux through closed surfaces</strong>, and the bug passes every single-grid unit test because it lives <em>only in the square</em>. The picture is the invariant; the rest of the lesson is its proof and its consequences.</p>
+
+  <h2>II. The mathematics</h2>
+
+  <h3>II.1 The two categories and every variance, named (House Rule #1)</h3>
+
+  <p>Fix the categories before touching the arrow.</p>
+
+  <p><strong>Source category <code>Man∞</code>:</strong> objects are smooth manifolds, morphisms are smooth maps <code>f : M → N</code>. This is where geometry lives.</p>
+
+  <p>For each degree <code>k ≥ 0</code>, the <strong>de Rham functor of degree k</strong>:</p>
+  $$\Omega^k : \mathbf{Man}_\infty^{\mathrm{op}} \longrightarrow \mathbf{Vect}_{\mathbb R},$$
+  <p>sending a manifold <code>M</code> to the real vector space <code>Ω^k(M)</code> of smooth differential <code>k</code>-forms on it, and sending a smooth map <code>f : M → N</code> to its <strong>pullback</strong> <code>f* : Ω^k(N) → Ω^k(M)</code>.</p>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>Watch the variance.</strong> <code>f</code> points <code>M → N</code>, but <code>f*</code> points <code>Ω^k(N) → Ω^k(M)</code> — <em>backwards</em>. <code>Ω^k</code> is <strong>contravariant</strong> (a presheaf), exactly like Lesson 0004's <code>Op</code>/<code>contramap</code> and like <code>view</code>'s <code>Const</code> direction in Lesson 0007. The contravariance is not incidental: you cannot in general push a form <em>forward</em> along a smooth map (the preimage of a point can be empty, a point, or a curve), but you can always pull one <em>back</em> by precomposing with the differential. Equivalently, write <code>Ω^k : (Man∞)^op → Vect_ℝ</code> as a <em>covariant</em> functor out of the opposite category — then naturality squares draw in the ordinary direction, with both verticals being pullbacks <code>f*</code> pointing <code>N</code>-ward. We use this <code>op</code>-packaging so the square is well-typed without sign-juggling.</p>
+  </div>
+
+  <p>Pullback is functorial — <code>(g∘f)* = f*∘g*</code> and <code>id* = id</code> — which is exactly the statement that <code>Ω^k</code> is a genuine contravariant functor. <em>Verify, do not assume:</em> on a 1-form <code>ψ ∈ Ω^1(P)</code> and a tangent vector <code>v</code>, <code>((g∘f)*ψ)(v) = ψ(d(g∘f)·v) = ψ(dg·(df·v)) = (g*ψ)(df·v) = (f*(g*ψ))(v)</code> — the chain rule on the differential is <em>already</em> lurking in functoriality, and the composition order flips, as contravariance demands.</p>
+
+  <p><strong>Target category <code>Vect_ℝ</code>:</strong> real vector spaces, linear maps. Each component of <code>d</code> must be ℝ-linear, and is.</p>
+
+  <p>The claim is then a Lesson-0005 claim, one functor-degree shifted:</p>
+  $$ d \;:\; \Omega^k \;\Longrightarrow\; \Omega^{k+1}, \qquad \text{a natural transformation of (contravariant) functors } \mathbf{Man}_\infty^{\mathrm{op}} \to \mathbf{Vect}_{\mathbb R}. $$
+  <p>The component at <code>M</code> is the ℝ-linear operator <code>d_M : Ω^k(M) → Ω^{k+1}(M)</code>. Both source and target functors have the <strong>same variance</strong>, so the square below has both verticals pointing the same way.</p>
+
+  <h3>II.2 The naturality square IS the chain rule</h3>
+
+  <p>Naturality says: for every smooth <code>f : M → N</code>, this square commutes.</p>
+
+  <svg viewBox="0 0 560 280" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="Naturality square: pullback f-star on top and bottom, d_N and d_M on the verticals"
+       style="width:100%;max-width:560px;display:block;margin:0.6rem auto 0.2rem;font-family:var(--mono);font-size:14px">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+      </marker>
+    </defs>
+    <!-- top row -->
+    <text x="110" y="60" fill="#14130f" text-anchor="middle">Ω&#8319;(N)</text>
+    <text x="450" y="60" fill="#14130f" text-anchor="middle">Ω&#8319;(M)</text>
+    <!-- bottom row -->
+    <text x="110" y="240" fill="#14130f" text-anchor="middle">Ω&#8319;&#8314;&#185;(N)</text>
+    <text x="450" y="240" fill="#14130f" text-anchor="middle">Ω&#8319;&#8314;&#185;(M)</text>
+    <!-- top arrow f* -->
+    <line x1="160" y1="55" x2="400" y2="55" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="280" y="44" fill="#1f4d6b" text-anchor="middle" font-size="13">f*</text>
+    <!-- bottom arrow f* -->
+    <line x1="160" y1="235" x2="400" y2="235" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="280" y="224" fill="#1f4d6b" text-anchor="middle" font-size="13">f*</text>
+    <!-- left vertical d_N -->
+    <line x1="110" y1="74" x2="110" y2="218" stroke="#7a1f12" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="92" y="150" fill="#7a1f12" text-anchor="middle" font-size="13">d_N</text>
+    <!-- right vertical d_M -->
+    <line x1="450" y1="74" x2="450" y2="218" stroke="#7a1f12" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="468" y="150" fill="#7a1f12" text-anchor="middle" font-size="13">d_M</text>
+  </svg>
+
+  <p>In symbols, the identity every undergraduate computes and nobody calls by its true name:</p>
+  $$ \boxed{\,d_M(f^*\omega) \;=\; f^*(d_N\,\omega)\,} \qquad\text{for all } \omega\in\Omega^k(N). \tag{$\star$}$$
+
+  <div class="callout law">
+    <span class="label">General proof (not a single element-chase)</span>
+    <p>Both <code>d∘f*</code> and <code>f*∘d</code> are ℝ-linear maps <code>Ω^k(N) → Ω^{k+1}(M)</code>, and every <code>k</code>-form is, <em>locally</em> and ℝ-linearly, a sum of terms <code>g·dh₁∧⋯∧dhₖ</code> with <code>g, hᵢ ∈ C^∞(N) = Ω^0(N)</code>. By linearity it suffices to prove (★) on one such term, and to prove it we need only three structural facts about <code>d</code> (the Leibniz/derivation rule, <code>d²=0</code>, <code>d</code> on functions), plus functoriality of <code>f*</code>, plus one base case. Compute:</p>
+    $$
+    \begin{aligned}
+    f^*\bigl(d(g\,dh_1\wedge\cdots\wedge dh_k)\bigr)
+      &= f^*\bigl(dg \wedge dh_1\wedge\cdots\wedge dh_k\bigr) &&(\text{Leibniz} + d^2=0\text{ kill the } dg\text{-tail terms})\\
+      &= f^*(dg)\wedge f^*(dh_1)\wedge\cdots\wedge f^*(dh_k) &&(\text{pullback is an algebra hom for }\wedge)\\
+      &= d(g\!\circ\! f)\wedge d(h_1\!\circ\! f)\wedge\cdots\wedge d(h_k\!\circ\! f) &&(\dagger)\\
+      &= d\bigl((g\!\circ\! f)\, d(h_1\!\circ\! f)\wedge\cdots\bigr) &&(\text{Leibniz} + d^2=0,\text{ run backwards})\\
+      &= d\bigl(f^*(g\,dh_1\wedge\cdots\wedge dh_k)\bigr).
+    \end{aligned}
+    $$
+    <p>So the whole theorem reduces to the single starred step <code>(†)</code>: the <strong>degree-0 naturality</strong> of <code>d</code>,</p>
+    $$ f^*(dg) \;=\; d(g\circ f) \qquad (g\in C^\infty(N)). $$
+    <p>And <em>that</em> is the chain rule verbatim. Unfold both sides in local coordinates <code>x</code> on <code>M</code>, <code>y</code> on <code>N</code>:</p>
+    $$ \bigl(f^*dg\bigr) = \sum_j \frac{\partial g}{\partial y^j}\,d(y^j\!\circ f) = \sum_j\frac{\partial g}{\partial y^j}\sum_i \frac{\partial f^j}{\partial x^i}\,dx^i, \qquad d(g\circ f)=\sum_i\frac{\partial (g\circ f)}{\partial x^i}\,dx^i. $$
+    <p>Equating <code>dx^i</code> coefficients gives <code>∂(g∘f)/∂x^i = Σ_j (∂g/∂y^j)(∂f^j/∂x^i)</code> — the chain rule. <strong>The naturality square commutes precisely because the chain rule holds</strong>, and the higher-degree case is <em>forced</em> from the degree-0 case by the derivation axiom. Naturality is the chain rule with the coordinates erased.</p>
+  </div>
+
+  <h3>II.3 <code>d² = 0</code> is the equality of mixed partials — and it is NOT free</h3>
+
+  <p>The second structural axiom, <code>d∘d = 0</code> (the composite <code>Ω^k ⇒ Ω^{k+1} ⇒ Ω^{k+2}</code> is the zero transformation), is <strong>independent of naturality</strong> and must be proved separately. (The zero transformation is <em>also</em> natural; naturality alone constrains nothing here. This is the geometric echo of Lesson 0007's caution: the square is one thing, the <em>laws</em> are another.) Its content is Clairaut/Schwarz:</p>
+  $$ d(dg) = d\!\left(\sum_i \frac{\partial g}{\partial x^i}dx^i\right) = \sum_{i,j}\frac{\partial^2 g}{\partial x^j\partial x^i}\,dx^j\wedge dx^i = 0, $$
+  <p>because <code>∂²g/∂x^j∂x^i</code> is <strong>symmetric</strong> in <code>(i,j)</code> while <code>dx^j∧dx^i</code> is <strong>antisymmetric</strong> — a symmetric tensor contracted with an antisymmetric one vanishes. So <code>d²=0</code> <em>is</em> the symmetry of mixed partials, dressed in wedge signs.</p>
+
+  <h3>II.4 The three degrees of vector calculus</h3>
+
+  <p>On <code>M = ℝ³</code> the complex <code>Ω^0 → Ω^1 → Ω^2 → Ω^3</code> is the whole of vector calculus, and <code>d</code> is grad, curl, div in turn (after the metric identifications <code>♯/♭</code> and the Hodge star turning 2-forms back into vector fields):</p>
+
+  <table>
+    <thead><tr><th>degree</th><th><code>d</code> is</th><th><code>d²=0</code> says</th></tr></thead>
+    <tbody>
+      <tr><td><code>Ω^0→Ω^1</code></td><td><strong>grad</strong> <code>f ↦ ∇f</code></td><td>—</td></tr>
+      <tr><td><code>Ω^1→Ω^2</code></td><td><strong>curl</strong> <code>F ↦ ∇×F</code></td><td><code>curl(grad f)=0</code></td></tr>
+      <tr><td><code>Ω^2→Ω^3</code></td><td><strong>div</strong> <code>F ↦ ∇·F</code></td><td><code>div(curl F)=0</code></td></tr>
+    </tbody>
+  </table>
+
+  <p>The two famous vanishing identities of the third semester — <em>curl of a grad is zero</em>, <em>div of a curl is zero</em> — are <strong>the same theorem</strong> <code>d²=0</code>, read in two adjacent degrees. And the naturality square (★) is why all three transform correctly under change of coordinates: grad/curl/div are natural, hence coordinate-free, not artifacts of Cartesian <code>x,y,z</code>.</p>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>A sting worth feeling (House Rule honesty).</strong> The translation forms↔fields uses the <strong>musical isomorphisms</strong> <code>♯/♭</code> and the Hodge star <code>⋆</code>, and these depend on a <strong>metric</strong>. The metric is <em>not</em> natural for an arbitrary smooth <code>f</code> — <code>♯/♭</code> commute only with <em>isometries</em>. That is the precise reason grad/curl/div do <strong>not</strong> pull back as cleanly as <code>d</code> does: <code>d</code> is the "real," metric-free natural object; grad/curl/div are its metric-shadows. When you change coordinates non-isometrically, <code>d</code> is unmoved, but the vector-calculus operators acquire Jacobian factors. This is also (looking ahead) exactly where the §IV engineering bug breeds.</p>
+  </div>
+
+  <h3>II.5 Where it is iso, what obstructs it elsewhere (House Rule #2)</h3>
+
+  <p><strong>At the level of forms, <code>d : Ω^k ⇒ Ω^{k+1}</code> is strictly a one-way natural transformation — never a natural isomorphism.</strong> Each component <code>d_M</code> is:</p>
+
+  <ul>
+    <li><strong>not injective:</strong> it kills closed forms (<code>d(dg)=0</code>, <code>d(const)=0</code>); its kernel is the <em>closed</em> <code>k</code>-forms <code>Z^k</code>, which is enormous (on <code>ℝⁿ</code>, by the Poincaré lemma, <em>every</em> closed form is exact, so <code>ker d</code> is as big as it can be);</li>
+    <li><strong>not surjective:</strong> because <code>d²=0</code>, its image lands inside the <em>closed</em> <code>(k+1)</code>-forms, missing any <code>(k+1)</code>-form that isn't closed — so the image is only the <em>exact</em> forms, <code>B^{k+1} ⊊ Z^{k+1}</code> whenever the manifold has topology.</li>
+  </ul>
+
+  <p>There is no natural inverse; "integrate the form back" is not well-defined globally. The two obstructions to invertibility are named precisely: <strong>kernel = closed forms</strong> (kills injectivity) and <strong>image = exact forms</strong> (kills surjectivity), with <code>d²=0</code> the engine of both.</p>
+
+  <p>The isomorphism lives <strong>one floor up</strong>, after you quotient by <code>d</code>'s own degeneracy. Define</p>
+  $$ H^k_{\mathrm{dR}}(M) \;=\; \frac{\ker\bigl(d:\Omega^k\to\Omega^{k+1}\bigr)}{\operatorname{im}\bigl(d:\Omega^{k-1}\to\Omega^k\bigr)} \;=\; \frac{\text{closed }k\text{-forms}}{\text{exact }k\text{-forms}}. $$
+  <p>This quotient is well-defined <em>only because</em> <code>d²=0</code> (so <code>im ⊆ ker</code>). Because <code>d</code> is natural, <code>f*</code> descends to cohomology, so <code>H^k_{dR} : (Man∞)^op → Vect_ℝ</code> is itself a contravariant functor. Now the deep theorem:</p>
+
+  <div class="callout law">
+    <span class="label">de Rham theorem</span>
+    <p>For every smooth manifold <code>M</code> there is a <strong>natural isomorphism</strong></p>
+    $$ H^k_{\mathrm{dR}}(M) \;\cong\; H^k_{\mathrm{sing}}(M;\mathbb R), $$
+    <p>natural in smooth maps <code>f</code> (both sides contravariant functors <code>Man∞^op → Vect_ℝ</code>; the iso commutes with <code>f*</code>). The map is <em>integration of forms over chains</em>, <code>[ω] ↦ (c ↦ ∫_c ω)</code>, well-defined by Stokes (§II.6).</p>
+  </div>
+
+  <p>So the precise picture, and the line you must never blur:</p>
+
+  <ul>
+    <li><strong><code>d</code> itself</strong>: one-way <code>⇒</code>, <em>never</em> iso. The slogan "<code>d</code> is the iso" is <strong>wrong</strong>.</li>
+    <li><strong>The obstruction to iso</strong> is exactly <code>H^k_{dR}(M)</code>: the cokernel-over-kernel measuring how far <code>d</code> is from invertible. <strong>It is a topological invariant</strong> — <code>H^1_{dR}(S^1) ≅ ℝ ≠ 0</code> (the angle form <code>dθ</code> is closed but not exact; you cannot define a global single-valued angle on the circle), while <code>H^1_{dR}(ℝ^n)=0</code> (Poincaré lemma: on contractible space closed ⇒ exact).</li>
+    <li><strong>Where you recover an iso</strong>: pass to cohomology, and de Rham makes <code>H_dR</code> <em>naturally isomorphic</em> to a homotopy-invariant of the underlying space. The analytic operator <code>d</code> computes a topological invariant — that is the miracle.</li>
+  </ul>
+
+  <p>This is the <em>exact</em> discipline of Lesson 0007's lens caution: parametricity/naturality gives you the <em>square for free</em>, but never an iso. The iso is always an extra theorem (there: Yoneda collapse to <code>get</code>/<code>set</code>; here: de Rham), and it holds only after you account for the operator's kernel and image.</p>
+
+  <h3>II.6 Adjacent first-class structure — Cartan, Stokes, Maxwell</h3>
+
+  <p><strong>Cartan's magic formula and the Lie derivative.</strong> Contraction <code>ι_X : Ω^k ⇒ Ω^{k-1}</code> (a <em>degree −1</em> natural transformation, natural in maps relating the vector fields) and <code>d</code> together build the Lie derivative:</p>
+  $$ \mathcal L_X \;=\; d\,\iota_X + \iota_X\,d \qquad\text{on every } \Omega^k. $$
+  <p>This says <code>L_X</code> is the <em>anticommutator</em> <code>{d, ι_X}</code> — <code>d</code> and <code>ι_X</code> are chain-homotopic to the generator of the flow. It is the engine behind the homotopy invariance of de Rham cohomology (the Poincaré lemma: on a contractible region the homotopy operator built from <code>ι</code> exhibits every closed form as exact, which is the inverse to <code>d</code> <em>on cohomology</em>).</p>
+
+  <p><strong>Stokes welds <code>d</code> to <code>∂</code>.</strong> The generalized Stokes theorem,</p>
+  $$ \int_M d\omega \;=\; \int_{\partial M}\omega, $$
+  <p>says <code>d</code> and the boundary operator <code>∂</code> are <strong>transpose</strong> under the integration pairing <code>⟨−,−⟩ : Ω^k(M) × C_k(M) → ℝ</code>: <code>⟨dω, c⟩ = ⟨ω, ∂c⟩</code>. Cohomology (<code>d</code>) and homology (<code>∂</code>) are adjoint across this pairing; <code>d²=0</code> is dual to <code>∂²=0</code>. This is the algebraic seed of the de Rham theorem in §II.5.</p>
+
+  <p><strong>Maxwell.</strong> Package the electromagnetic field as a 2-form <code>F</code> on spacetime. Then the <strong>source-free half of Maxwell's equations is exactly</strong></p>
+  $$ dF = 0 \quad\Longleftrightarrow\quad \nabla\!\cdot\!\mathbf B = 0,\;\; \nabla\!\times\!\mathbf E + \partial_t\mathbf B = 0. $$
+  <p>Locally (Poincaré lemma) <code>dF=0 ⇒ F = dA</code> for a potential 1-form <code>A</code>; the <strong>gauge freedom</strong> <code>A ↦ A + dχ</code> leaves <code>F</code> unchanged <em>because <code>d(dχ) = d²χ = 0</code></em>. <strong>Gauge invariance is <code>d²=0</code>.</strong> The other half <code>d⋆F = J</code> carries the sources (and the <code>⋆</code> is again metric-dependent — the §II.4 sting recurs).</p>
+
+  <h3>II.7 Uniqueness — naturality leaves no room (House Rule: not a free theorem)</h3>
+
+  <p>Naturality + linearity is <em>not</em> enough to pin down <code>d</code> (the zero map is also natural). The precise statement:</p>
+
+  <div class="callout law">
+    <span class="label">Theorem (uniqueness of <code>d</code>)</span>
+    <p>There is a <strong>unique</strong> family of ℝ-linear maps <code>d_M : Ω^k(M) → Ω^{k+1}(M)</code>, natural in <code>M</code>, such that</p>
+    <ul>
+      <li>(i) on <code>Ω^0</code>, <code>d</code> is the ordinary differential <code>g ↦ dg</code>;</li>
+      <li>(ii) <code>d</code> is an <strong>antiderivation</strong> of degree <code>+1</code>: <code>d(α∧β) = dα∧β + (−1)^{|α|}α∧dβ</code>;</li>
+      <li>(iii) <code>d² = 0</code>.</li>
+    </ul>
+    <p>Conditions (ii) and (iii) are <em>laws</em>, proved by induction on form-degree — <strong>not</strong> handed to you by naturality. And the <em>uniqueness</em> is a classification theorem (Kolář–Michor–Slovák, <em>Natural Operations in Differential Geometry</em>): in the category of jet bundles, the space of natural operators <code>Ω^k ⇝ Ω^{k+1}</code> of this kind is <strong>finite-dimensional</strong>, and for <code>d</code> it is <strong>one-dimensional</strong> — <code>d</code> is the only such operator up to scalar.</p>
+  </div>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>The cleanest statement of the parametricity boundary.</strong> This is the differential-geometric twin of "a <code>forall</code>-polymorphic function can only re-route information it is given." Naturality forbids coordinate-dependent behavior; what survives is a finite, classifiable list. But note the asymmetry honestly: parametricity (when it applies) proves <em>your</em> map is natural; it <em>never</em> proves your map is <em>the only</em> natural one. Uniqueness is a separate classification theorem on both sides — in <code>Hask</code> you'd invoke Yoneda; here you invoke KMS. Never conflate "I am natural" with "I am unique."</p>
+  </div>
+
+  <h3>II.8 One honest worked element-chase — to keep Arnold happy (House Rule #5)</h3>
+
+  <p>Take <code>f : ℝ² → ℝ</code>, <code>f(x,y) = x²y</code>, and the 0-form <code>g = u² ∈ Ω^0(ℝ)</code> (coordinate <code>u</code> on the target). We verify the degree-0 naturality square (★) by computing both composites on <code>g</code>.</p>
+
+  <p><em>Down-then-across</em> (<code>f* ∘ d_ℝ</code>): first <code>d_ℝ g = 2u\,du ∈ Ω^1(ℝ)</code>. Pull back: replace <code>u ↦ f = x²y</code> and <code>du ↦ d(x²y) = 2xy\,dx + x²\,dy</code>:</p>
+  $$ f^*(d g) = 2(x^2y)\,(2xy\,dx + x^2\,dy) = 4x^3y^2\,dx + 2x^4y\,dy. $$
+
+  <p><em>Across-then-down</em> (<code>d_{ℝ²} ∘ f*</code>): first <code>f^* g = g∘f = (x²y)² = x⁴y² ∈ Ω^0(ℝ²)</code>. Then</p>
+  $$ d_{\mathbb R^2}(x^4y^2) = 4x^3y^2\,dx + 2x^4y\,dy. $$
+
+  <p>The two agree, term by term. The middle equality is the chain rule <code>∂_x(x⁴y²) = (2u)|_{u=x²y}·∂_x(x²y) = 2x²y·2xy = 4x³y²</code>, exactly the <code>(†)</code> step of the general proof made arithmetic. <strong>The square commutes.</strong></p>
+
+  <p><em>And <code>d²=0</code>, chased once:</em> compute <code>d(d(x⁴y²)) = d(4x³y²\,dx + 2x⁴y\,dy)</code>. Term by term: <code>d(4x³y²\,dx) = ∂_y(4x³y²)\,dy∧dx = 8x³y\,dy∧dx</code>, and <code>d(2x⁴y\,dy) = ∂_x(2x⁴y)\,dx∧dy = 8x³y\,dx∧dy = -8x³y\,dy∧dx</code>. The sum is <code>8x³y\,dy∧dx − 8x³y\,dy∧dx = 0</code>. The two mixed partials <code>∂_y∂_x</code> and <code>∂_x∂_y</code> of <code>x⁴y²</code> are equal (both <code>8x³y</code>), and the opposite wedge signs annihilate them. <strong><code>d²=0</code> <em>is</em> Clairaut.</strong></p>
+
+  <p><em>A second micro-chase, to feel <code>d²=0</code> doing the work in the square.</em> Take any <code>f : ℝ² → ℝ</code>, <code>ω = du</code> a 1-form on ℝ. Then <code>f*ω = f*(du) = d(u∘f) = df</code>, so <code>d(f*ω) = d(df) = 0</code> by <code>d²=0</code>. And <code>f*(dω) = f*(d du) = f*(0) = 0</code>. Both sides vanish; the square commutes — but notice the <em>content</em> on the left was carried by <code>d²=0</code>, <strong>not</strong> by the type. This is the geometric mirror of Lesson 0007: the type/parametricity gives you the <em>shape</em>; the law does the <em>work</em>.</p>
+
+  <h2>III. The Haskell module</h2>
+
+  <p>We now cross to <code>Hask</code>, where — <em>unlike</em> <code>Man∞</code> — parametricity <em>does</em> hand us the naturality square for free. The module makes three things concrete and the <em>disanalogy</em> explicit:</p>
+
+  <ol>
+    <li><strong><code>Ω^k</code> as a computable presheaf:</strong> forms are antisymmetrized multivariate-polynomial coefficient tensors, so <code>d</code>, pullback, <code>d²=0</code>, and graded Leibniz are <em>computable</em> and hence <em>testable</em> — <code>d²=0</code> becomes a QuickCheck property you run, not a slogan you assert.</li>
+    <li><strong>The naturality square as a QuickCheck law</strong> (<code>prop_naturality</code>), generated over random polynomial forms and random smooth maps — the metamorphic test a single-grid suite structurally cannot have (the seam test of §IV).</li>
+    <li><strong>The honest boundary:</strong> <code>d²=0</code>, graded Leibniz, and uniqueness are <em>separate properties / theorems</em>, explicitly <strong>not</strong> consequences of the <code>forall</code>. The rank-2 <code>NatΩ</code> wrapper shows where the <code>forall</code> <em>would</em> buy the square — and the comments mark, scrupulously, that it buys nothing else.</li>
+  </ol>
+
+  <p>Required pragmas are listed in the module head. The code is type-correct <strong>by reasoning</strong> (this Windows box has no GHC — per NOTES, we type-check by rigorous reasoning and offer play.haskell.org for an actual run). Two deliberate corrections relative to a naïve first draft are called out inline: a 2-field constructor must be <code>data</code>, not <code>newtype</code>; and a stray <code>seq</code> guard is dropped.</p>
+
+<pre><code><span class="tok-o">{-# LANGUAGE RankNTypes          #-}</span>
+<span class="tok-o">{-# LANGUAGE ScopedTypeVariables #-}</span>
+<span class="tok-o">{-# LANGUAGE FlexibleInstances   #-}</span>
+<span class="tok-c">-- DataKinds/KindSignatures/GADTs would be needed ONLY for the degree-indexed</span>
+<span class="tok-c">-- 'FormAt k' variant sketched at the very end; the runnable core below does not</span>
+<span class="tok-c">-- need them, so we do not enable what we do not use.</span>
+
+<span class="tok-c">-- | The exterior derivative @d : Ω^k ⇒ Ω^{k+1}@ as a natural transformation</span>
+<span class="tok-c">--   between the contravariant functors @Ω^k, Ω^{k+1} : Man^op → Vect@.</span>
+<span class="tok-c">--</span>
+<span class="tok-c">--   Source category:  Man^op  (smooth manifolds; morphisms are smooth maps;</span>
+<span class="tok-c">--                              variance handled by ^op so squares draw forward).</span>
+<span class="tok-c">--   Target category:  Vect_ℝ (real vector spaces; pullback &amp; d are ℝ-linear).</span>
+<span class="tok-c">--   Functor variance: Ω^k is CONTRAVARIANT on Man (pullback reverses arrows).</span>
+<span class="tok-c">--</span>
+<span class="tok-c">--   Naturality (the chain rule, as a square):  pullback f . d  ==  d . pullback f</span>
+<span class="tok-c">--                                          ⇔    d (pullback f ω) = pullback f (d ω)</span>
+<span class="tok-k">module</span> <span class="tok-t">ExteriorDerivative</span> <span class="tok-k">where</span>
+
+<span class="tok-k">import</span>           <span class="tok-t">Data.List</span>       (nub, foldl')
+<span class="tok-k">import</span> <span class="tok-k">qualified</span> <span class="tok-t">Data.Map.Strict</span> <span class="tok-k">as</span> <span class="tok-t">M</span>
+<span class="tok-k">import</span>           <span class="tok-t">Test.QuickCheck</span>
+
+<span class="tok-c">-- ---------------------------------------------------------------------------</span>
+<span class="tok-c">-- A concrete model of forms on R^n. A k-form is a linear combination of basis</span>
+<span class="tok-c">-- k-blades  dx_{i1} ∧ … ∧ dx_{ik}  (strictly increasing index list), each</span>
+<span class="tok-c">-- carrying a coefficient that is itself a function of the point. Coefficients</span>
+<span class="tok-c">-- are multivariate polynomials so that partial derivatives — and hence d, and</span>
+<span class="tok-c">-- hence d²=0 — are *computable*, making every law below testable, not asserted.</span>
+<span class="tok-c">-- ---------------------------------------------------------------------------</span>
+
+<span class="tok-c">-- | A monomial over n variables: var-index ↦ exponent.</span>
+<span class="tok-k">newtype</span> <span class="tok-t">Mono</span> <span class="tok-o">=</span> <span class="tok-t">Mono</span> (<span class="tok-t">M.Map</span> <span class="tok-t">Int</span> <span class="tok-t">Int</span>) <span class="tok-k">deriving</span> (<span class="tok-t">Eq</span>, <span class="tok-t">Ord</span>, <span class="tok-t">Show</span>)
+
+<span class="tok-c">-- | A polynomial: coefficient per monomial.</span>
+<span class="tok-k">newtype</span> <span class="tok-t">Poly</span> <span class="tok-o">=</span> <span class="tok-t">Poly</span> (<span class="tok-t">M.Map</span> <span class="tok-t">Mono</span> <span class="tok-t">Double</span>) <span class="tok-k">deriving</span> (<span class="tok-t">Eq</span>, <span class="tok-t">Show</span>)
+
+zeroP <span class="tok-o">::</span> <span class="tok-t">Poly</span>
+zeroP <span class="tok-o">=</span> <span class="tok-t">Poly</span> <span class="tok-t">M.empty</span>
+
+constP <span class="tok-o">::</span> <span class="tok-t">Double</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Poly</span>
+constP <span class="tok-s">0</span> <span class="tok-o">=</span> zeroP
+constP c <span class="tok-o">=</span> <span class="tok-t">Poly</span> (<span class="tok-t">M.singleton</span> (<span class="tok-t">Mono</span> <span class="tok-t">M.empty</span>) c)
+
+<span class="tok-c">-- | The coordinate function x_i as a polynomial.</span>
+varP <span class="tok-o">::</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Poly</span>
+varP i <span class="tok-o">=</span> <span class="tok-t">Poly</span> (<span class="tok-t">M.singleton</span> (<span class="tok-t">Mono</span> (<span class="tok-t">M.singleton</span> i <span class="tok-s">1</span>)) <span class="tok-s">1</span>)
+
+addP <span class="tok-o">::</span> <span class="tok-t">Poly</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Poly</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Poly</span>
+addP (<span class="tok-t">Poly</span> a) (<span class="tok-t">Poly</span> b) <span class="tok-o">=</span> <span class="tok-t">Poly</span> (<span class="tok-t">M.filter</span> (<span class="tok-o">/=</span> <span class="tok-s">0</span>) (<span class="tok-t">M.unionWith</span> (<span class="tok-o">+</span>) a b))
+
+scaleP <span class="tok-o">::</span> <span class="tok-t">Double</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Poly</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Poly</span>
+scaleP <span class="tok-s">0</span> _        <span class="tok-o">=</span> zeroP
+scaleP s (<span class="tok-t">Poly</span> a) <span class="tok-o">=</span> <span class="tok-t">Poly</span> (<span class="tok-t">M.map</span> (<span class="tok-o">*</span> s) a)
+
+mulMono <span class="tok-o">::</span> <span class="tok-t">Mono</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Mono</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Mono</span>
+mulMono (<span class="tok-t">Mono</span> a) (<span class="tok-t">Mono</span> b) <span class="tok-o">=</span> <span class="tok-t">Mono</span> (<span class="tok-t">M.unionWith</span> (<span class="tok-o">+</span>) a b)
+
+mulP <span class="tok-o">::</span> <span class="tok-t">Poly</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Poly</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Poly</span>
+mulP (<span class="tok-t">Poly</span> a) (<span class="tok-t">Poly</span> b) <span class="tok-o">=</span>
+  <span class="tok-t">Poly</span> <span class="tok-o">$</span> <span class="tok-t">M.filter</span> (<span class="tok-o">/=</span> <span class="tok-s">0</span>) <span class="tok-o">$</span> <span class="tok-t">M.fromListWith</span> (<span class="tok-o">+</span>)
+    [ (mulMono m n, ca <span class="tok-o">*</span> cb) <span class="tok-o">|</span> (m, ca) <span class="tok-o">&lt;-</span> <span class="tok-t">M.toList</span> a, (n, cb) <span class="tok-o">&lt;-</span> <span class="tok-t">M.toList</span> b ]
+
+<span class="tok-c">-- | ∂/∂x_i of a polynomial — the engine of d.</span>
+diffP <span class="tok-o">::</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Poly</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Poly</span>
+diffP i (<span class="tok-t">Poly</span> a) <span class="tok-o">=</span> <span class="tok-t">Poly</span> <span class="tok-o">$</span> <span class="tok-t">M.filter</span> (<span class="tok-o">/=</span> <span class="tok-s">0</span>) <span class="tok-o">$</span> <span class="tok-t">M.fromListWith</span> (<span class="tok-o">+</span>)
+  [ (<span class="tok-t">Mono</span> m', fromIntegral e <span class="tok-o">*</span> c)
+  <span class="tok-o">|</span> (<span class="tok-t">Mono</span> m, c) <span class="tok-o">&lt;-</span> <span class="tok-t">M.toList</span> a
+  , <span class="tok-k">let</span> e <span class="tok-o">=</span> <span class="tok-t">M.findWithDefault</span> <span class="tok-s">0</span> i m
+  , e <span class="tok-o">&gt;</span> <span class="tok-s">0</span>
+  , <span class="tok-k">let</span> m' <span class="tok-o">=</span> <span class="tok-t">M.adjust</span> (subtract <span class="tok-s">1</span>) i m
+  ]
+
+<span class="tok-c">-- ---------------------------------------------------------------------------</span>
+<span class="tok-c">-- Forms. Stored as a map from a *sorted* index list (a basis blade) to its</span>
+<span class="tok-c">-- polynomial coefficient. Sortedness encodes the wedge's antisymmetry: a</span>
+<span class="tok-c">-- repeated index gives 0, and a swap flips sign (see 'blade'). THIS is the</span>
+<span class="tok-c">-- structure that makes d²=0 = Clairaut a genuine check (§II.3).</span>
+<span class="tok-c">-- ---------------------------------------------------------------------------</span>
+
+<span class="tok-k">newtype</span> <span class="tok-t">Form</span> <span class="tok-o">=</span> <span class="tok-t">Form</span> (<span class="tok-t">M.Map</span> [<span class="tok-t">Int</span>] <span class="tok-t">Poly</span>) <span class="tok-k">deriving</span> (<span class="tok-t">Eq</span>, <span class="tok-t">Show</span>)
+
+<span class="tok-c">-- | Smart constructor for c · dx_{is}: antisymmetrize. Repeated index ⇒ 0;</span>
+<span class="tok-c">--   otherwise sort with the parity sign folded into the coefficient.</span>
+blade <span class="tok-o">::</span> <span class="tok-t">Poly</span> <span class="tok-o">-&gt;</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Form</span>
+blade c is
+  <span class="tok-o">|</span> hasDup is <span class="tok-o">=</span> <span class="tok-t">Form</span> <span class="tok-t">M.empty</span>
+  <span class="tok-o">|</span> otherwise <span class="tok-o">=</span> <span class="tok-k">let</span> (sgn, sorted) <span class="tok-o">=</span> sortSign is
+                <span class="tok-k">in</span> <span class="tok-t">Form</span> (<span class="tok-t">M.singleton</span> sorted (scaleP sgn c))
+  <span class="tok-k">where</span> hasDup xs <span class="tok-o">=</span> length (nub xs) <span class="tok-o">/=</span> length xs
+
+<span class="tok-c">-- | Selection-sort returning (parity sign, sorted list).</span>
+sortSign <span class="tok-o">::</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> (<span class="tok-t">Double</span>, [<span class="tok-t">Int</span>])
+sortSign <span class="tok-o">=</span> go <span class="tok-s">1</span>
+  <span class="tok-k">where</span>
+    go s []  <span class="tok-o">=</span> (s, [])
+    go s xs  <span class="tok-o">=</span> <span class="tok-k">let</span> m             <span class="tok-o">=</span> minimum xs
+                   (pre, _<span class="tok-o">:</span>post) <span class="tok-o">=</span> break (<span class="tok-o">==</span> m) xs
+                   swaps         <span class="tok-o">=</span> length pre            <span class="tok-c">-- bubbles to front</span>
+                   s'            <span class="tok-o">=</span> s <span class="tok-o">*</span> ((<span class="tok-o">-</span><span class="tok-s">1</span>) <span class="tok-o">^^</span> swaps)
+                   (s'', rest)   <span class="tok-o">=</span> go s' (pre <span class="tok-o">++</span> post)
+               <span class="tok-k">in</span> (s'', m <span class="tok-o">:</span> rest)
+
+zeroForm <span class="tok-o">::</span> <span class="tok-t">Form</span>
+zeroForm <span class="tok-o">=</span> <span class="tok-t">Form</span> <span class="tok-t">M.empty</span>
+
+addForm <span class="tok-o">::</span> <span class="tok-t">Form</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Form</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Form</span>
+addForm (<span class="tok-t">Form</span> a) (<span class="tok-t">Form</span> b) <span class="tok-o">=</span> <span class="tok-t">Form</span> (<span class="tok-t">M.filter</span> (<span class="tok-o">/=</span> zeroP) (<span class="tok-t">M.unionWith</span> addP a b))
+
+scaleForm <span class="tok-o">::</span> <span class="tok-t">Double</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Form</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Form</span>
+scaleForm s (<span class="tok-t">Form</span> m) <span class="tok-o">=</span> <span class="tok-t">Form</span> (<span class="tok-t">M.map</span> (scaleP s) m)
+
+<span class="tok-c">-- | Degree of a homogeneous form (Nothing if the zero form or inhomogeneous).</span>
+degForm <span class="tok-o">::</span> <span class="tok-t">Form</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Maybe</span> <span class="tok-t">Int</span>
+degForm (<span class="tok-t">Form</span> m) <span class="tok-o">=</span> <span class="tok-k">case</span> nub (map length (<span class="tok-t">M.keys</span> m)) <span class="tok-k">of</span>
+  [k] <span class="tok-o">-&gt;</span> <span class="tok-t">Just</span> k
+  _   <span class="tok-o">-&gt;</span> <span class="tok-t">Nothing</span>
+
+<span class="tok-c">-- | Wedge product (graded; antisymmetry handled by 'blade').</span>
+wedge <span class="tok-o">::</span> <span class="tok-t">Form</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Form</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Form</span>
+wedge (<span class="tok-t">Form</span> a) (<span class="tok-t">Form</span> b) <span class="tok-o">=</span> foldl' addForm zeroForm
+  [ blade (mulP ca cb) (is <span class="tok-o">++</span> js)
+  <span class="tok-o">|</span> (is, ca) <span class="tok-o">&lt;-</span> <span class="tok-t">M.toList</span> a
+  , (js, cb) <span class="tok-o">&lt;-</span> <span class="tok-t">M.toList</span> b ]
+
+<span class="tok-c">-- ===========================================================================</span>
+<span class="tok-c">-- THE EXTERIOR DERIVATIVE  d : Ω^k ⇒ Ω^{k+1}</span>
+<span class="tok-c">--</span>
+<span class="tok-c">--   d ( Σ c_I dx_I ) = Σ_I Σ_i (∂c_I/∂x_i) dx_i ∧ dx_I</span>
+<span class="tok-c">--</span>
+<span class="tok-c">-- This is the unique natural graded derivation of degree +1 with d²=0 that</span>
+<span class="tok-c">-- restricts to the ordinary differential on 0-forms (Kolář–Michor–Slovák).</span>
+<span class="tok-c">-- Uniqueness is a theorem ABOUT this operator — NOT something the types prove.</span>
+<span class="tok-c">-- ===========================================================================</span>
+
+<span class="tok-c">-- | Ambient dimension is passed in: which coordinates exist to differentiate by.</span>
+d <span class="tok-o">::</span> <span class="tok-t">Int</span>    <span class="tok-c">-- ^ n: number of ambient coordinates on this chart</span>
+  <span class="tok-o">-&gt;</span> <span class="tok-t">Form</span>   <span class="tok-c">-- ^ a k-form</span>
+  <span class="tok-o">-&gt;</span> <span class="tok-t">Form</span>   <span class="tok-c">-- ^ the (k+1)-form dω</span>
+d n (<span class="tok-t">Form</span> m) <span class="tok-o">=</span> foldl' addForm zeroForm
+  [ blade (diffP i c) (i <span class="tok-o">:</span> is)
+  <span class="tok-o">|</span> (is, c) <span class="tok-o">&lt;-</span> <span class="tok-t">M.toList</span> m
+  , i       <span class="tok-o">&lt;-</span> [<span class="tok-s">0</span> <span class="tok-o">..</span> n <span class="tok-o">-</span> <span class="tok-s">1</span>] ]
+
+<span class="tok-c">-- ===========================================================================</span>
+<span class="tok-c">-- The source category Man^op, concretely: a smooth map  f : R^n → R^p  given</span>
+<span class="tok-c">-- by p polynomial components induces the CONTRAVARIANT pullback</span>
+<span class="tok-c">--   f* : Ω^k(R^p) → Ω^k(R^n).</span>
+<span class="tok-c">-- ===========================================================================</span>
+
+<span class="tok-c">-- | A smooth map as its tuple of component polynomials in the *source* coords.</span>
+<span class="tok-c">--   @SmoothMap n p comps@ :  R^n → R^p,  comps !! j  is  f_j(x_0..x_{n-1}).</span>
+<span class="tok-k">data</span> <span class="tok-t">SmoothMap</span> <span class="tok-o">=</span> <span class="tok-t">SmoothMap</span> { srcDim <span class="tok-o">::</span> <span class="tok-t">Int</span>, tgtDim <span class="tok-o">::</span> <span class="tok-t">Int</span>, comps <span class="tok-o">::</span> [<span class="tok-t">Poly</span>] }
+
+<span class="tok-c">-- | Substitute source polynomials into a target polynomial:  g ∘ f.</span>
+composePoly <span class="tok-o">::</span> <span class="tok-t">SmoothMap</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Poly</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Poly</span>
+composePoly f (<span class="tok-t">Poly</span> a) <span class="tok-o">=</span> foldl' addP zeroP
+  [ scaleP c (monoEval m) <span class="tok-o">|</span> (m, c) <span class="tok-o">&lt;-</span> <span class="tok-t">M.toList</span> a ]
+  <span class="tok-k">where</span>
+    monoEval (<span class="tok-t">Mono</span> e) <span class="tok-o">=</span>
+      <span class="tok-t">M.foldrWithKey</span> (\j p acc <span class="tok-o">-&gt;</span> mulP acc (powP (comps f <span class="tok-o">!!</span> j) p)) (constP <span class="tok-s">1</span>) e
+    powP _ <span class="tok-s">0</span> <span class="tok-o">=</span> constP <span class="tok-s">1</span>
+    powP q k <span class="tok-o">=</span> mulP q (powP q (k <span class="tok-o">-</span> <span class="tok-s">1</span>))
+
+<span class="tok-c">-- | PULLBACK  f* : Ω^k(R^p) → Ω^k(R^n)   — the contravariant functor action.</span>
+<span class="tok-c">--</span>
+<span class="tok-c">--   f*( c dx_{i1}∧…∧dx_{ik} ) = (c∘f) · d f_{i1} ∧ … ∧ d f_{ik}</span>
+<span class="tok-c">--   where  d f_j = Σ_a (∂f_j/∂x_a) dx_a   (a 1-form in the SOURCE coords).</span>
+<span class="tok-c">--</span>
+<span class="tok-c">--   Functoriality (verify, do not assume):  (g∘f)* = f*∘g* ,  id* = id.</span>
+pullback <span class="tok-o">::</span> <span class="tok-t">SmoothMap</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Form</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Form</span>
+pullback f (<span class="tok-t">Form</span> m) <span class="tok-o">=</span> foldl' addForm zeroForm
+  [ wedgeAll (composePoly f c) (map dComp is)
+  <span class="tok-o">|</span> (is, c) <span class="tok-o">&lt;-</span> <span class="tok-t">M.toList</span> m ]
+  <span class="tok-k">where</span>
+    n        <span class="tok-o">=</span> srcDim f
+    dComp j  <span class="tok-o">=</span> foldl' addForm zeroForm        <span class="tok-c">-- d f_j as a 1-form in source coords</span>
+                 [ blade (diffP a (comps f <span class="tok-o">!!</span> j)) [a] <span class="tok-o">|</span> a <span class="tok-o">&lt;-</span> [<span class="tok-s">0</span> <span class="tok-o">..</span> n <span class="tok-o">-</span> <span class="tok-s">1</span>] ]
+    wedgeAll c0 ones <span class="tok-o">=</span> foldl' wedge (blade c0 []) ones  <span class="tok-c">-- start from 0-form (c∘f)</span>
+
+<span class="tok-c">-- ===========================================================================</span>
+<span class="tok-c">-- NATURALITY — the chain rule — as a commented EQUATION and a QuickCheck PROP.</span>
+<span class="tok-c">--</span>
+<span class="tok-c">--   COMMUTING SQUARE:        f*</span>
+<span class="tok-c">--                  Ω^k(N) ─────────▶ Ω^k(M)</span>
+<span class="tok-c">--                    │ d_N              │ d_M</span>
+<span class="tok-c">--                    ▼                  ▼</span>
+<span class="tok-c">--                  Ω^{k+1}(N) ──────▶ Ω^{k+1}(M)</span>
+<span class="tok-c">--                            f*</span>
+<span class="tok-c">--</span>
+<span class="tok-c">--   LAW (point-free):  pullback f . d (tgtDim f)  ==  d (srcDim f) . pullback f</span>
+<span class="tok-c">--</span>
+<span class="tok-c">-- In Hask, the rank-2 'forall' over the chart object WOULD hand us this square</span>
+<span class="tok-c">-- for free (parametricity). It hands us NOTHING ELSE: not d²=0, not Leibniz,</span>
+<span class="tok-c">-- not uniqueness. We therefore test those three SEPARATELY below.</span>
+<span class="tok-c">-- ===========================================================================</span>
+
+prop_naturality <span class="tok-o">::</span> <span class="tok-t">SmoothMapGen</span> <span class="tok-o">-&gt;</span> <span class="tok-t">FormOn</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_naturality (<span class="tok-t">SmoothMapGen</span> f) (<span class="tok-t">FormOn</span> _ omega) <span class="tok-o">=</span>
+      d (srcDim f) (pullback f omega)
+  <span class="tok-o">==</span>  pullback f (d (tgtDim f) omega)
+
+<span class="tok-c">-- d² = 0 — a LAW, earned by induction + Clairaut, NOT given by any forall.</span>
+<span class="tok-c">-- (FormOn already carries the dimension; no 'seq' guard needed — a stray</span>
+<span class="tok-c">--  'n == k `seq` …' line from an early draft is deliberately dropped here.)</span>
+prop_dd_zero <span class="tok-o">::</span> <span class="tok-t">FormOn</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_dd_zero (<span class="tok-t">FormOn</span> n omega) <span class="tok-o">=</span> d n (d n omega) <span class="tok-o">==</span> zeroForm
+
+<span class="tok-c">-- Graded Leibniz  d(α∧β) = dα∧β + (-1)^{|α|} α∧dβ — also a LAW, not free.</span>
+prop_leibniz <span class="tok-o">::</span> <span class="tok-t">FormOn</span> <span class="tok-o">-&gt;</span> <span class="tok-t">FormOn</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Property</span>
+prop_leibniz (<span class="tok-t">FormOn</span> n a) (<span class="tok-t">FormOn</span> _ b) <span class="tok-o">=</span>
+  degForm a <span class="tok-o">/=</span> <span class="tok-t">Nothing</span> <span class="tok-o">==&gt;</span>
+    <span class="tok-k">let</span> <span class="tok-t">Just</span> da <span class="tok-o">=</span> degForm a
+        lhs <span class="tok-o">=</span> d n (wedge a b)
+        rhs <span class="tok-o">=</span> addForm (wedge (d n a) b)
+                      (wedge (scaleForm ((<span class="tok-o">-</span><span class="tok-s">1</span>) <span class="tok-o">^^</span> da) a) (d n b))
+    <span class="tok-k">in</span> lhs <span class="tok-o">==</span> rhs
+
+<span class="tok-c">-- ---------------------------------------------------------------------------</span>
+<span class="tok-c">-- Generators (small random polynomial forms / smooth maps on a fixed R^3, so</span>
+<span class="tok-c">-- that grad/curl/div all appear and tests stay fast and exact).</span>
+<span class="tok-c">-- ---------------------------------------------------------------------------</span>
+
+dimN <span class="tok-o">::</span> <span class="tok-t">Int</span>
+dimN <span class="tok-o">=</span> <span class="tok-s">3</span>
+
+<span class="tok-c">-- NOTE: two fields ⇒ must be 'data', NOT 'newtype' (newtype takes exactly one).</span>
+<span class="tok-k">data</span> <span class="tok-t">FormOn</span> <span class="tok-o">=</span> <span class="tok-t">FormOn</span> <span class="tok-t">Int</span> <span class="tok-t">Form</span> <span class="tok-k">deriving</span> (<span class="tok-t">Show</span>)
+
+<span class="tok-k">instance</span> <span class="tok-t">Arbitrary</span> <span class="tok-t">FormOn</span> <span class="tok-k">where</span>
+  arbitrary <span class="tok-o">=</span> <span class="tok-k">do</span>
+    k <span class="tok-o">&lt;-</span> choose (<span class="tok-s">0</span>, dimN)
+    <span class="tok-k">let</span> blades <span class="tok-o">=</span> combs k [<span class="tok-s">0</span> <span class="tok-o">..</span> dimN <span class="tok-o">-</span> <span class="tok-s">1</span>]
+    cs <span class="tok-o">&lt;-</span> mapM (<span class="tok-k">const</span> arbPoly) blades
+    pure (<span class="tok-t">FormOn</span> dimN
+            (foldl' addForm zeroForm (zipWith (flip blade) blades cs)))
+
+<span class="tok-k">newtype</span> <span class="tok-t">SmoothMapGen</span> <span class="tok-o">=</span> <span class="tok-t">SmoothMapGen</span> <span class="tok-t">SmoothMap</span>
+<span class="tok-k">instance</span> <span class="tok-t">Show</span> <span class="tok-t">SmoothMapGen</span> <span class="tok-k">where</span> show _ <span class="tok-o">=</span> <span class="tok-s">"&lt;SmoothMap&gt;"</span>
+<span class="tok-k">instance</span> <span class="tok-t">Arbitrary</span> <span class="tok-t">SmoothMapGen</span> <span class="tok-k">where</span>
+  arbitrary <span class="tok-o">=</span> <span class="tok-k">do</span>
+    cs <span class="tok-o">&lt;-</span> vectorOf dimN arbPoly                 <span class="tok-c">-- R^3 → R^3 polynomial map</span>
+    pure (<span class="tok-t">SmoothMapGen</span> (<span class="tok-t">SmoothMap</span> dimN dimN cs))
+
+arbPoly <span class="tok-o">::</span> <span class="tok-t">Gen</span> <span class="tok-t">Poly</span>
+arbPoly <span class="tok-o">=</span> <span class="tok-k">do</span>
+  terms <span class="tok-o">&lt;-</span> choose (<span class="tok-s">0</span>, <span class="tok-s">3</span>)
+  ts <span class="tok-o">&lt;-</span> vectorOf terms <span class="tok-o">$</span> <span class="tok-k">do</span>
+          i <span class="tok-o">&lt;-</span> choose (<span class="tok-s">0</span>, dimN <span class="tok-o">-</span> <span class="tok-s">1</span>)
+          e <span class="tok-o">&lt;-</span> choose (<span class="tok-s">1</span>, <span class="tok-s">2</span>)
+          c <span class="tok-o">&lt;-</span> fromIntegral <span class="tok-o">&lt;$&gt;</span> (choose (<span class="tok-o">-</span><span class="tok-s">3</span>, <span class="tok-s">3</span>) <span class="tok-o">::</span> <span class="tok-t">Gen</span> <span class="tok-t">Int</span>)
+          pure (scaleP c (powVar i e))
+  pure (foldl' addP zeroP ts)
+  <span class="tok-k">where</span> powVar i e <span class="tok-o">=</span> iterate (mulP (varP i)) (constP <span class="tok-s">1</span>) <span class="tok-o">!!</span> e
+
+combs <span class="tok-o">::</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> [a] <span class="tok-o">-&gt;</span> [[a]]
+combs <span class="tok-s">0</span> _      <span class="tok-o">=</span> [[]]
+combs _ []     <span class="tok-o">=</span> []
+combs k (x<span class="tok-o">:</span>xs) <span class="tok-o">=</span> map (x<span class="tok-o">:</span>) (combs (k <span class="tok-o">-</span> <span class="tok-s">1</span>) xs) <span class="tok-o">++</span> combs k xs
+
+<span class="tok-c">-- ===========================================================================</span>
+<span class="tok-c">-- WHERE THE 'forall' WOULD LIVE (the parametricity boundary, made literal).</span>
+<span class="tok-c">--</span>
+<span class="tok-c">-- A natural transformation Ω^k ⇒ Ω^{k+1} is, by Yoneda, one polymorphic</span>
+<span class="tok-c">-- visitor. Wrapping the chart action in a rank-2 type makes the "you cannot</span>
+<span class="tok-c">-- inspect the chart" argument concrete: any inhabitant MUST commute with every</span>
+<span class="tok-c">-- Chart-homomorphism (= smooth map). That is the FREE naturality square — but</span>
+<span class="tok-c">-- quantified ONLY over Chart-homs (constrained polymorphism weakens the free</span>
+<span class="tok-c">-- theorem to C-homomorphisms, C = Chart). It still gives NOTHING about d²=0.</span>
+<span class="tok-c">-- ===========================================================================</span>
+
+<span class="tok-k">class</span> <span class="tok-t">Chart</span> m <span class="tok-k">where</span>
+  ambientDim <span class="tok-o">::</span> m <span class="tok-o">-&gt;</span> <span class="tok-t">Int</span>
+  pullbackC  <span class="tok-o">::</span> <span class="tok-t">SmoothMap</span> <span class="tok-o">-&gt;</span> m <span class="tok-o">-&gt;</span> m          <span class="tok-c">-- contravariant action on this chart</span>
+
+<span class="tok-c">-- one field ⇒ 'newtype' is correct here. RankNTypes is REQUIRED for this field.</span>
+<span class="tok-k">newtype</span> <span class="tok-t">NatΩ</span> f g <span class="tok-o">=</span> <span class="tok-t">NatΩ</span> (<span class="tok-k">forall</span> m<span class="tok-o">.</span> <span class="tok-t">Chart</span> m <span class="tok-o">=&gt;</span> f m <span class="tok-o">-&gt;</span> g m)
+<span class="tok-c">-- d :: NatΩ (FormAt k) (FormAt (k+1))  -- with a DataKinds-indexed FormAt; that</span>
+<span class="tok-c">-- degree-indexed variant is the only place GADTs/DataKinds/KindSignatures enter.</span></code></pre>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge</span>
+    <p><strong>Reading the module against the House Rules.</strong> The <code>forall m</code> in <code>NatΩ</code> quantifies over the <em>object</em> of <code>Man</code> (the chart); parametricity's free theorem for it is <em>exactly</em> the naturality square — but <strong>only</strong> for <code>Chart</code>-homomorphisms (smooth maps), never arbitrary functions, because the constraint <code>Chart m =&gt;</code> restricts the quantifier. And it is silent on <code>d²=0</code>, on graded Leibniz, and on uniqueness — each of which we therefore <em>test</em> (<code>prop_dd_zero</code>, <code>prop_leibniz</code>) or <em>cite</em> (KMS). This is the same scrupulous boundary as Lesson 0007: <strong>the type buys the square; the laws are earned.</strong></p>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 15 minutes · run the de Rham presheaf and its laws</span>
+    <p>Paste the complete <code>ExteriorDerivative</code> module above into <a href="https://play.haskell.org">https://play.haskell.org</a> and Run. (Reasoning-verified, not yet compiler-checked.) Then drive it from a tiny <code>main</code>: instantiate <code>SmoothMap 2 1 [mulP (varP 0) (mulP (varP 0) (varP 1))]</code> (that is <code>f(x,y)=x²y</code>), pick the 0-form <code>blade (mulP (varP 0) (varP 0)) []</code> on the target (that is <code>u²</code> living on <code>ℝ</code>, expressed once you set the right coordinate), and check that <code>prop_naturality</code>, <code>prop_dd_zero</code>, and <code>prop_leibniz</code> all pass under <code>quickCheck</code>. Watch <code>prop_dd_zero</code> stay green over hundreds of random 3-D forms — that green bar <em>is</em> Clairaut, run a thousand times. Then deliberately break it: replace the antisymmetrizing <code>blade</code> with one that skips the duplicate-index check, and watch <code>prop_dd_zero</code> turn red — the law was carried by antisymmetry, not by the type.</p>
+  </div>
+
+  <h2>IV. Software-engineering case study — your reprojection pipeline leaks flux</h2>
+
+  <h3>The system</h3>
+
+  <p>A geophysical / CFD post-processing pipeline ingests a scalar potential <code>φ</code> (a pressure head, a geopotential) sampled on grid <strong>A</strong> (a lat/long grid or a simulation mesh) and must deliver the <strong>velocity</strong> <code>v = grad φ</code>, and downstream the <strong>vorticity</strong> <code>curl v</code> and the <strong>flux</strong>, onto a <em>different</em> grid <strong>B</strong> (a regular display grid, a coarser analysis grid, another model's mesh). The grid change is a smooth map <code>f : B → A</code> (each B-point is evaluated by where it lands in A), and "convert" is its pullback <code>f*</code> = <strong>resample/reproject</strong>.</p>
+
+  <p>The two commuting paths:</p>
+
+  <ul>
+    <li><strong>P1 — compute-then-convert:</strong> <code>dφ</code> on A, then <code>f*</code> to B → <code>f*(d_A φ)</code>.</li>
+    <li><strong>P2 — convert-then-compute:</strong> <code>f* φ</code> onto B, then <code>d</code> on B → <code>d_B(f* φ)</code>.</li>
+  </ul>
+
+  <p>The load-bearing law is the naturality square <code>d_B(f*φ) = f*(d_A φ)</code> — the chain rule of §II.2. The contributor invariant, the thing every reviewer should be able to recite:</p>
+
+  <blockquote><strong>Reprojecting a gradient field must equal taking the gradient of the reprojected potential.</strong> Equivalently, one degree up: <strong>the reprojected velocity must stay curl-free</strong>, because <code>curl(grad φ) = 0</code> is <code>d²=0</code>, and <code>d²=0</code> is <em>preserved by <code>f*</code> exactly because <code>d</code> is natural</em>: <code>f*(ddφ) = dd(f*φ) = 0</code>.</blockquote>
+
+  <h3>The bug — passes unit tests, fails in integration</h3>
+
+  <p>The seductive "optimization": <code>f*</code> is implemented for <em>scalar</em> grids with high-order (bicubic) interpolation, but for <em>vector</em> fields someone resamples <strong>each component independently</strong>, or computes the gradient with a finite-difference stencil on grid B's spacing <em>after</em> a reprojection whose Jacobian the stencil never sees. Recall §II.4's sting: the vector operators carry metric/Jacobian factors that <code>d</code> does not, and a component-wise resample silently drops them. Now</p>
+
+  $$ f^*(d_A \varphi)\;\neq\; d_B(f^*\varphi), $$
+
+  <p>the two paths disagreeing by the interpolation's truncation/Jacobian error. Concretely the delivered velocity on B is <strong>no longer curl-free</strong>: <code>curl v_B = curl(f* grad φ) ≈ (commutator term) ≠ 0</code>. Because <code>d²=0</code> only survives transport when <code>f*</code> commutes with <code>d</code>, <strong>breaking naturality manufactures spurious vorticity out of an irrotational field</strong>, and <strong>non-zero net flux through closed surfaces</strong> that should integrate to zero.</p>
+
+  <p><strong>Why unit tests pass.</strong> Every test fixes a <em>single</em> grid. On grid A alone, <code>curl(grad φ) = 0</code> to machine precision — the stencil is consistent with itself. The bug lives <em>only in the square</em>: only when two different discretizations meet across <code>f*</code>. There is no single-object test that exercises a <em>morphism between objects</em>, so the suite is green. (This is the precise structural reason the bug hides — a category-theoretic diagnosis, not a vibe.)</p>
+
+  <p><strong>How it manifests downstream.</strong> A line integral of <code>v</code> around a closed loop becomes path-dependent (work isn't conserved); a streamline tracer spirals where the physics forbids it; a flux-balance check at the basin boundary leaks a slow drift that accumulates over a long run; a data-assimilation step diverges after many cycles. Classic "each module is correct, the seam is wrong," and it scales with how lossy <code>f</code> is — worst where <code>f</code> is far from a diffeomorphism (coarsening, pole singularities, masked coastlines), which is exactly §II.5's observation that <code>f*</code> is an iso only when <code>f</code> is a diffeomorphism.</p>
+
+  <h3>The refactor naturality LICENSES, with the audit trail in the type</h3>
+
+  <p>Naturality is a <em>rewrite rule you are allowed to apply</em>: <code>f* ∘ d_A = d_B ∘ f*</code>. Three provably-safe moves:</p>
+
+  <ol>
+    <li><strong>Hoist <code>d</code> to the cheap side.</strong> If B is much coarser than A, <code>f*(d_A φ)</code> costs <code>O(|A|)</code> while <code>d_B(f* φ)</code> costs <code>O(|B|)</code>. Naturality says the answers are <em>equal</em>, so move the derivative to the smaller grid. A pure win, provably the same result.</li>
+    <li><strong>Consolidate repeated resamples.</strong> A pipeline resampling <code>φ</code>, <code>grad φ</code>, and <code>curl grad φ</code> separately collapses to resampling <code>φ</code> <strong>once</strong> and taking all derivatives on B — <em>provided</em> the single <code>f*</code> is the natural one. Naturality is the theorem that makes the consolidation lossless.</li>
+    <li><strong>Drop a provably-exact term.</strong> Any sub-expression <code>d(dα)</code> (or <code>curl grad</code>, <code>div curl</code>) is <strong>statically zero</strong> by <code>d²=0</code>, and stays zero after any reprojection by naturality. The compiler/runtime can delete the branch — and this is the refactor most worth auditing, because the <em>buggy</em> code is exactly the code that secretly relied on that branch being non-zero.</li>
+  </ol>
+
+  <p><strong>The audit trail in the type and in a property.</strong> Wrap fields in a degree-indexed newtype exposing only a <em>single, natural</em> pullback and a <em>single</em> <code>d</code>, so the two paths are literally the same code path. Required pragmas: <code>{-# LANGUAGE DataKinds, KindSignatures, RankNTypes, ScopedTypeVariables, TypeOperators #-}</code> (the last two plus <code>GHC.TypeLits</code> only for the <code>k + 1</code> degree arithmetic).</p>
+
+<pre><code><span class="tok-k">newtype</span> <span class="tok-t">Form</span> (k <span class="tok-o">::</span> <span class="tok-t">Nat</span>) m <span class="tok-o">=</span> <span class="tok-t">Form</span> { runForm <span class="tok-o">::</span> <span class="tok-t">Grid</span> m <span class="tok-o">-&gt;</span> <span class="tok-t">Tensor</span> k }
+d        <span class="tok-o">::</span> <span class="tok-t">Form</span> k m <span class="tok-o">-&gt;</span> <span class="tok-t">Form</span> (k <span class="tok-o">+</span> <span class="tok-s">1</span>) m                  <span class="tok-c">-- the ONLY exterior derivative</span>
+pullback <span class="tok-o">::</span> <span class="tok-t">Smooth</span> b a <span class="tok-o">-&gt;</span> <span class="tok-t">Form</span> k a <span class="tok-o">-&gt;</span> <span class="tok-t">Form</span> k b          <span class="tok-c">-- the ONLY pullback (contravariant)</span>
+
+<span class="tok-c">-- the seam test the unit suite was MISSING (metamorphic, over random grids+maps):</span>
+prop_d_commutes_with_pullback <span class="tok-o">::</span> <span class="tok-t">Smooth</span> b a <span class="tok-o">-&gt;</span> <span class="tok-t">Form</span> k a <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_d_commutes_with_pullback f w <span class="tok-o">=</span>
+  d (pullback f w) <span class="tok-o">`approxEq`</span> pullback f (d w)          <span class="tok-c">-- P2 == P1</span>
+
+prop_dd_zero_after_pullback <span class="tok-o">::</span> <span class="tok-t">Smooth</span> b a <span class="tok-o">-&gt;</span> <span class="tok-t">Form</span> <span class="tok-s">0</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_dd_zero_after_pullback f phi <span class="tok-o">=</span>
+  d (d (pullback f phi)) <span class="tok-o">`approxEq`</span> zeroForm            <span class="tok-c">-- curl-grad stays zero</span></code></pre>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>Do not oversell the <code>forall</code>.</strong> Parametricity in <code>pullback</code>'s value-type gives the <em>shape</em> <code>pullback f . φ = φ . pullback f</code> for natural <code>φ</code> — the square's silhouette — but it does <strong>not</strong> prove <code>d</code> is <em>the</em> exterior derivative (degree-0 agreement + antiderivation + <code>d²=0</code> are extra axioms), and it does <strong>not</strong> prove <code>d²=0</code>. Those remain separate obligations, which is why <code>prop_d_commutes_with_pullback</code> and <code>prop_dd_zero_after_pullback</code> are <em>runtime</em> properties, not type-level guarantees. A green <code>prop_d_commutes_with_pullback</code> is the certificate that licenses refactors (1)–(3).</p>
+  </div>
+
+  <h3>A second domain — incremental view maintenance</h3>
+
+  <p>Objects: <strong>database states</strong>; morphisms: <strong>schema/key remappings</strong> <code>f</code> (a re-partition, a rollup-key change, a tenant migration). The functor <code>View</code> pulls a state back along <code>f</code> (contravariant: a view defined on the <em>target</em> schema is computed on the <em>source</em>). The role of <code>d</code> is played by the <strong>delta operator</strong> <code>Δ</code> of incremental view maintenance; the telescoping identity <code>Δ</code>-of-<code>Δ</code>-of-cumulative collapses, playing <code>d²=0</code>. The load-bearing law: <strong><code>Δ(f* table) = f*(Δ table)</code></strong> — "recompute the delta after re-partitioning = re-partition the delta." The <strong>integration-only bug</strong>: a maintenance job applying deltas computed under the <em>old</em> partitioning to a <em>re-partitioned</em> materialized view — every per-partition unit test passes (deltas are self-consistent within a partition), but the global aggregate <strong>double-counts or drops rows at partition boundaries</strong>, drifting from a full recompute over many cycles (the exact analogue of the flux leak). The licensed refactor is identical: hoist <code>Δ</code> to the cheaper side, delete telescoping zero-terms, guarded by the metamorphic property <code>Δ ∘ f* = f* ∘ Δ</code>.</p>
+
+  <h2>V. The cross-field web — one square, photographed in many sciences</h2>
+
+  <p>This room sits inside the recurring thesis of Lesson 0008: <em>it is the same square every time.</em> Here are its incarnations, each with its variance and its honest boundary.</p>
+
+  <ul>
+    <li><strong>Lesson 0004 (contravariance).</strong> <code>Ω^k</code> is the geometric <code>Op</code>: pullback <code>f*</code> is <code>contramap</code>, reversing arrows because forms eat tangent vectors and duals pull back. The §II.1 functoriality chase <code>(g∘f)* = f*∘g*</code> is <code>contramap</code>'s composition law.</li>
+    <li><strong>Lesson 0005 (natural transformations).</strong> <code>d</code> <em>is</em> the §0005 object, degree-shifted: a family <code>d_M</code>, one per object, with a commuting square per morphism. The square is the <em>only</em> thing 0005 promised — and here, where there is no parametricity, it must be <em>proved</em> (it is the chain rule).</li>
+    <li><strong>Lesson 0006 (Yoneda).</strong> <code>d</code>-as-<code>NatΩ</code> is a single polymorphic visitor; Yoneda is the reason "a natural transformation is one piece of data." But Yoneda forcing uniqueness in <code>Hask</code> has its geometric twin in <strong>KMS</strong> forcing uniqueness here (§II.7) — <em>different theorems, same slogan</em>: naturality leaves a finite, classifiable list.</li>
+    <li><strong>Lesson 0007 (lenses) — the load-bearing analogy.</strong> 0007's caution was: <em>parametricity gives the square, never an iso; the iso (get/set) is an extra Yoneda theorem.</em> This room is the same sentence with the nouns swapped: <em>naturality gives the square (the chain rule), never an iso; the iso (<code>H_dR ≅ H_sing</code>) is an extra de Rham theorem, holding only after you quotient out <code>d</code>'s kernel and image.</em> If you understood why "the lens type doesn't prove the laws," you already understand why "<code>d</code> isn't invertible but its cohomology is."</li>
+    <li><strong>Lesson 0008 (<code>det</code>, double-dual).</strong> <code>det</code> was natural in the <em>ring</em>; <code>ev</code> natural in the <em>space</em>; <code>d</code> natural in the <em>manifold</em>. The general-proof technique is identical to <code>det</code>'s: <em>the same polynomial / the same local formula on both sides</em>, with a structure-preserving map sliding through <code>+</code>, <code>×</code>, and (here) <code>∂</code>. The Leibniz formula for <code>det</code> and the local formula for <code>d</code> play the same role.</li>
+    <li><strong>Physics.</strong> Source-free Maxwell <code>dF=0</code>, gauge invariance <code>A↦A+dχ</code> ⇔ <code>d²=0</code>, and the whole apparatus of differential forms in GR and gauge theory.</li>
+    <li><strong>Topology.</strong> de Rham cohomology, the Poincaré lemma, <code>H^1(S^1)≅ℝ</code> — the analytic <code>d</code> computing a topological invariant.</li>
+    <li><strong>Homological algebra.</strong> <code>d²=0</code> is <em>the</em> axiom of a cochain complex; <code>H = ker/im</code> is its homology; Stokes' <code>⟨dω,c⟩=⟨ω,∂c⟩</code> is the <code>d</code>/<code>∂</code> adjunction that seeds de Rham. Every chain complex in algebra is this room's skeleton.</li>
+  </ul>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">The naturality square <code>d_M(f*ω) = f*(d_N ω)</code> for the exterior derivative is, stripped of its geometry, exactly which classical identity?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">The symmetry of mixed partials (Clairaut/Schwarz)</button></li>
+      <li><button class="quiz-option">The fundamental theorem of calculus</button></li>
+      <li><button class="quiz-option">The multivariable chain rule</button></li>
+      <li><button class="quiz-option">The product (Leibniz) rule for derivatives</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Yes: the degree-0 case f*(dg) = d(g∘f), unfolded in coordinates, is ∂(g∘f)/∂xⁱ = Σⱼ (∂g/∂yʲ)(∂fʲ/∂xⁱ) — the chain rule verbatim. The higher degrees are forced by the derivation axiom."
+      data-wrong="It is the chain rule. The degree-0 case f*(dg) = d(g∘f) in local coordinates is ∂(g∘f)/∂xⁱ = Σⱼ (∂g/∂yʲ)(∂fʲ/∂xⁱ). Clairaut is a different axiom — that is d²=0."></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">Why is <code>d : Ω^k ⇒ Ω^{k+1}</code> never a natural isomorphism, with the iso only appearing one floor up in cohomology?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Because <code>d</code> is not linear, so it has no inverse map at all</button></li>
+      <li><button class="quiz-option">Because <code>d</code> kills closed forms (kernel) and lands only in exact forms (image), and <code>H_dR = ker/im</code> measures exactly that gap</button></li>
+      <li><button class="quiz-option">Because manifolds are not vector spaces, so iso is undefined</button></li>
+      <li><button class="quiz-option">Because the metric is not natural, breaking every component map</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right: each d_M is non-injective (kernel = closed forms) and non-surjective (image = exact forms), both driven by d²=0. The quotient H_dR = closed/exact is the obstruction, and de Rham makes IT naturally iso to a topological invariant."
+      data-wrong="d IS ℝ-linear. The failure is kernel = closed forms (kills injectivity) and image = exact forms (kills surjectivity), both from d²=0. H_dR = closed/exact is the gap; de Rham makes that quotient the iso."></div>
+  </div>
+
+  <div class="quiz" data-answer="3">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">In the Haskell module, what does the rank-2 <code>forall</code> in <code>NatΩ</code> actually buy you?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">It proves <code>d²=0</code> for free by parametricity</button></li>
+      <li><button class="quiz-option">It proves <code>d</code> is the unique exterior derivative</button></li>
+      <li><button class="quiz-option">It proves graded Leibniz holds</button></li>
+      <li><button class="quiz-option">Only the naturality square, and only over <code>Chart</code>-homomorphisms — nothing about <code>d²=0</code>, Leibniz, or uniqueness</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Exactly the boundary the room insists on: the forall (constrained by Chart) buys the naturality square and nothing else. d²=0, graded Leibniz, and uniqueness are separate obligations — tested (prop_dd_zero, prop_leibniz) or cited (KMS)."
+      data-wrong="The forall buys ONLY the square, and only for Chart-homomorphisms. d²=0, Leibniz, and uniqueness are separate — tested or cited (KMS), never given by the type. That is the whole parametricity-vs-laws moral."></div>
+  </div>
+
+  <h2>Problems</h2>
+  <p>Arnold's rule: <em>an abstraction that cannot survive a worked example is nonsense.</em> Chase elements; compute; do not hide behind diagrams. (Problems 1, 2, and 6 are the ones drilled in the quizzes above; the rest are below.)</p>
+  <ol>
+    <li><strong>(The defining chase.)</strong> Let <code>f : ℝ² → ℝ²</code>, <code>f(x,y) = (x+y,\;xy)</code>, with target coordinates <code>(u,v)</code>. Take <code>ω = u\,dv ∈ Ω^1(ℝ²)</code>. Compute <code>f*ω</code> and <code>d(f*ω)</code> directly, then compute <code>f*(dω)</code>, and verify (★) term by term. Identify exactly which step is the chain rule.</li>
+    <li><strong>(d² = 0 is Clairaut.)</strong> For <code>g(x,y,z) = x²yz³</code>, compute <code>dg</code>, then <code>d(dg)</code>, writing every <code>dxⁱ∧dxʲ</code> term. Show the cancellation explicitly and name, for each cancelling pair, the two mixed partials that are equal by Clairaut.</li>
+    <li><strong>(grad/curl/div are one operator.)</strong> On <code>ℝ³</code>, take <code>g = xyz</code>. Compute <code>dg</code> (grad) and then <code>d(dg)</code> (curl of grad), confirming <code>0</code>. Separately take the 1-form <code>ω = -y\,dx + x\,dy</code> (the rotation field) and compute <code>dω</code> (its curl as a 2-form). Is <code>ω</code> closed? exact? What does your answer say about <code>H^1</code>?</li>
+    <li><strong>(The circle obstructs the iso.)</strong> On <code>ℝ² \ {0}</code> consider <code>ω = \dfrac{-y\,dx + x\,dy}{x²+y²}</code>. Show <code>dω = 0</code> (closed). Show that <code>ω</code> is <em>not</em> <code>dg</code> for any global smooth <code>g</code> (hint: integrate <code>ω</code> around the unit circle; what would <code>∮ dg</code> have to be?). Conclude <code>H^1_{dR}(ℝ²\{0}) ≠ 0</code>, and connect this to "you cannot define a global single-valued angle." Which failure of <code>d</code> — injectivity or surjectivity — does this exhibit?</li>
+    <li><strong>(Pullback is contravariant — chase functoriality.)</strong> Let <code>f : ℝ → ℝ²</code>, <code>f(t)=(t², t³)</code>, and <code>g : ℝ² → ℝ</code>, <code>g(u,v)=u+v</code>. For the 1-form <code>dg = du+dv</code> on <code>ℝ²</code>, compute <code>f*(dg)</code> and <code>(g∘f)' dt = d(g∘f)</code>, and check they agree. Then verify <code>(g∘f)* = f*∘g*</code> on <code>dw</code> for a coordinate <code>w</code> on the final <code>ℝ</code>, watching the composition order flip.</li>
+    <li><strong>(The parametricity boundary, by counterexample.)</strong> Exhibit an ℝ-linear, <em>natural</em> family <code>e_M : Ω^k(M) → Ω^{k+1}(M)</code> that is <strong>not</strong> <code>d</code> — e.g. the zero map, or (sketch why) a nonzero scalar multiple <code>λd</code>. Conclude that naturality alone does not pin down <code>d</code>. Then state precisely which <em>additional</em> axiom of §II.7 rules out the zero map, and which rules out <code>2d</code>. (Moral: in <code>Hask</code> you would invoke Yoneda; here, KMS.)</li>
+    <li><strong>(Maxwell / gauge.)</strong> With <code>A</code> a 1-form (the potential) and <code>F = dA</code>, verify <code>dF = 0</code> is automatic. Then show that replacing <code>A</code> by <code>A + dχ</code> leaves <code>F</code> unchanged, and name the single axiom responsible. Why is "gauge invariance" therefore <em>the same fact</em> as "curl of a grad is zero"?</li>
+    <li><strong>(Cartan, by hand.)</strong> On <code>ℝ²</code> with <code>X = ∂/∂x</code> and the 2-form <code>ω = dx∧dy</code>, compute <code>ι_X ω</code>, then <code>d(ι_X ω)</code>, then <code>ι_X(dω)</code>, and assemble <code>L_X ω = d ι_X ω + ι_X d ω</code>. Check against the flow of <code>X</code> (translation in <code>x</code>): does <code>ω</code> change? What does your <code>L_X ω</code> say it should?</li>
+  </ol>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and ask the book</span>
+    <p><strong>Not in Yukita.</strong> The Yukita intro omits lenses, the <code>Store</code> comonad, ends/coends, Kan extensions, and essentially all of the differential-geometric material in this room — so there is no notebook page to cite here. The grounding is the standard external literature instead.</p>
+    <p><strong>Kolář–Michor–Slovák, <em>Natural Operations in Differential Geometry</em></strong> — the uniqueness/classification of <code>d</code> as the only natural graded antiderivation of degree <code>+1</code> with <code>d²=0</code> restricting to the differential on functions (§II.7).</p>
+    <p><strong>Bott–Tu, <em>Differential Forms in Algebraic Topology</em></strong> — de Rham's theorem, the Poincaré lemma via the Cartan homotopy operator (§II.5, §II.6).</p>
+    <p><strong>Spivak, <em>Calculus on Manifolds</em></strong> — Stokes, and the chain-rule-as-pullback at the most concrete altitude (§II.2).</p>
+    <p>For the FP thread, Wadler's <em>Theorems for Free!</em> remains the parametricity reference. The standing invitation: bring the teacher any element-chase that didn't close, and you'll chase it together.</p>
+  </div>
+
+  <p class="ask-teacher">📣 You can now read the multivariable chain rule as a naturality square, say precisely why <code>d</code> is a one-way <code>⇒</code> and never an iso (and where the iso reappears — de Rham), and run <code>d²=0</code> as a QuickCheck property instead of asserting it. Next stop, Room 7: <strong>The free</strong> — the free functor and its universal property, the other half of the adjunction story Stokes hinted at here.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li id="s1">Ivan Kolář, Peter W. Michor, Jan Slovák, <em>Natural Operations in Differential Geometry</em>, Springer — the classification of natural operators establishing the uniqueness of the exterior derivative <code>d</code> (one-dimensional space of natural degree-<code>+1</code> operators of its kind).</li>
+      <li id="s2">Raoul Bott, Loring W. Tu, <em>Differential Forms in Algebraic Topology</em>, GTM 82, Springer — de Rham cohomology, the de Rham theorem <code>H_dR ≅ H_sing</code>, and the Poincaré lemma via the Cartan homotopy operator.</li>
+      <li id="s3">Michael Spivak, <em>Calculus on Manifolds</em>, Addison-Wesley — pullback, the generalized Stokes theorem, and the chain-rule-as-pullback at the most concrete altitude.</li>
+      <li id="s4">Philip Wadler, <em>Theorems for Free!</em>, FPCA 1989 — parametricity and free theorems, the reference for the <code>Hask</code>-side disanalogy made explicit in §III.</li>
+    </ol>
+    <div class="nav-row">
+      <a href="05-the-connecting-homomorphism.html">◂ Room 5: The connecting homomorphism</a>
+      <a href="07-the-free.html">Room 7: The free ▸</a>
+    </div>
+    <p style="margin-top:0.6rem"><a href="00-overview.html">Series overview</a> · <em>And remember the offer from NOTES: this lesson can be <code>runghc</code>-checked on play.haskell.org (this box has no GHC), or a NotebookLM audio-overview / hard-quiz can be generated against the Yukita notebook for a second voice on naturality.</em></p>
+  </div>
+
+  <script src="../../assets/quiz.js"></script>
+</main>
+</body>
+</html>

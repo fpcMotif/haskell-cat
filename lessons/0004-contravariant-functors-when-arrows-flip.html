@@ -177,7 +177,7 @@ contramap <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <
 <span class="tok-k">newtype</span> <span class="tok-t">Sink</span> a <span class="tok-o">=</span> <span class="tok-t">Sink</span> { runSink <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">IO</span> () }
 
 <span class="tok-k">instance</span> <span class="tok-t">Contravariant</span> <span class="tok-t">Sink</span> <span class="tok-k">where</span>
-  contramap f (<span class="tok-t">Sink</span> k) <span class="tok-o">=</span> <span class="tok-t">Sink</span> (<span class="tok-c">??? -- your one line</span>)
+  contramap f (<span class="tok-t">Sink</span> k) <span class="tok-o">=</span> <span class="tok-t">Sink</span> (k <span class="tok-o">.</span> f)   <span class="tok-c">-- try this yourself first: pre-compose k with f</span>
 
 <span class="tok-t">stringSink</span> <span class="tok-o">::</span> <span class="tok-t">Sink</span> <span class="tok-t">String</span>
 stringSink <span class="tok-o">=</span> <span class="tok-t">Sink</span> putStrLn

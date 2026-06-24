@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Dive · Parametricity is naturality — and strictly more</title>
+<link rel="stylesheet" href="../../assets/lesson.css">
+<script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']]},svg:{fontCache:'global'}};</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">DEEP DIVE 0008 · ROOM 10 · NATURAL TRANSFORMATIONS</p>
+    <h1>Parametricity is naturality — and strictly more</h1>
+    <p class="subtitle"><em>A slogan to be earned, never asserted. The <strong>type</strong>
+      <code>forall a. [a] -&gt; [a]</code> already proves <code>map f . reverse = reverse . map f</code>. We will see
+      exactly <strong>why</strong> (Reynolds), exactly <strong>how to read it off a type mechanically</strong> (Wadler),
+      exactly <strong>where</strong> it is a natural transformation versus a natural iso and what obstructs the iso,
+      exactly <strong>where it lies</strong> (the relational theorem strictly exceeds any function-graph naturality), and
+      exactly <strong>where it stops</strong> (<code>seq</code>/⊥ break it).</em></p>
+    <div class="meta">
+      <span>~28 minutes</span>
+      <span>Win: derive the free theorem off a type, name the implication chain parametricity ⇒ naturality ⇒ well-typedness with both arrows strict, and locate every fence (involution, lens laws, <code>seq</code>)</span>
+      <span>Source: Reynolds · Wadler · Bainbridge–Freyd–Scedrov–Scott · CTFP §3.10 · Yukita §7.5/§1.6</span>
+    </div>
+  </header>
+
+  <p><strong>One breath.</strong> Relational parametricity <strong>⟹</strong> naturality <strong>⟹</strong>
+  well-typedness, with <strong>both arrows strict</strong>. Every claim below is discharged by an element-chase or a
+  clean general proof. No slogan walks free.</p>
+
+  <p>You have met natural transformations (Lesson 0005), the Yoneda lemma (0006), and seen in the lens room (0007) that a
+  <code>forall</code> can <em>hand you structure for free</em> — but also that it scrupulously refuses to hand you the
+  <em>laws</em>. This room is the engine underneath all of that.</p>
+
+  <h2>(i) The picture, and the room you are standing in</h2>
+
+  <p>A polymorphic function <code>r :: forall a. [a] -&gt; [a]</code> is not "one function." It is a <strong>family</strong>
+  <code>r_A : [A] -&gt; [A]</code>, one component per type <code>A</code>, and the <code>forall</code> forces every
+  component to behave <em>uniformly</em> — it cannot inspect, fabricate, or branch on the elements it is handed, because
+  it does not know what they are. Uniformity across the choice of object is <em>precisely</em> the condition a natural
+  transformation must satisfy. So the type alone makes <code>reverse</code> a natural transformation <code>[] ⇒ []</code>.
+  You get the commuting square below for free, off the type, with <code>reverse</code>'s source code sealed in an
+  envelope:</p>
+
+  <svg viewBox="0 0 560 230" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="Naturality square for reverse: [A] to [A] by rev, both sides mapped by map f, square commutes"
+       style="width:100%;max-width:560px;display:block;margin:0.6rem auto 0.2rem;font-family:var(--mono);font-size:14px">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+      </marker>
+    </defs>
+    <text x="120" y="48" fill="#14130f" text-anchor="middle">[A]</text>
+    <text x="440" y="48" fill="#14130f" text-anchor="middle">[B]</text>
+    <text x="120" y="196" fill="#14130f" text-anchor="middle">[A]</text>
+    <text x="440" y="196" fill="#14130f" text-anchor="middle">[B]</text>
+    <line x1="155" y1="43" x2="405" y2="43" stroke="#57534a" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="280" y="32" fill="#7a1f12" text-anchor="middle" font-size="13">map f</text>
+    <line x1="155" y1="191" x2="405" y2="191" stroke="#57534a" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="280" y="216" fill="#7a1f12" text-anchor="middle" font-size="13">map f</text>
+    <line x1="120" y1="62" x2="120" y2="176" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="108" y="124" fill="#1f4d6b" text-anchor="end" font-size="13">rev</text>
+    <line x1="440" y1="62" x2="440" y2="176" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="452" y="124" fill="#1f4d6b" text-anchor="start" font-size="13">rev</text>
+  </svg>
+
+  $$ \mathtt{map}\,f \circ \mathtt{reverse} = \mathtt{reverse} \circ \mathtt{map}\,f. $$
+
+  <p>But — and this is the whole pedagogical spine — the <em>type</em> is generous in one direction and stingy in
+  another. It gives the <strong>square</strong> (naturality) and even more (a relational statement the square cannot
+  express, §ii.4). It does <strong>not</strong> give <code>reverse . reverse = id</code> (involution), nor
+  length-preservation as an equation you can skip proving, nor uniqueness of <code>reverse</code> among inhabitants of
+  its type. Those cost a separate induction. Keeping that boundary honest is the entire job; the lens room burned us once
+  for blurring it, and we will not repeat the error.</p>
+
+  <h2>(ii) The precise mathematics</h2>
+
+  <h3>ii.0 The categories, named, with variances</h3>
+
+  <p>Fix <strong>Hask</strong>: objects are Haskell types, morphisms are <em>total</em> functions, composition is
+  <code>(.)</code>, identity is <code>id</code>. (Honesty clause, cashed out in §ii.7: the <em>real</em> semantic
+  category carries ⊥ and lifted/partial functions; we work in the total fragment until the very end, where the
+  difference bites.)</p>
+
+  <p>The list type constructor is an <strong>endofunctor</strong></p>
+
+  $$\mathsf{L} = [\,\cdot\,] : \mathbf{Hask} \longrightarrow \mathbf{Hask}, \qquad \mathsf{L}f = \mathtt{map}\,f,$$
+
+  <p>and it is <strong>covariant</strong> — its action on morphisms is <code>map :: (a -&gt; b) -&gt; ([a] -&gt; [b])</code>,
+  with <em>no</em> argument flip. It is a genuine functor: <code>map id = id</code> and
+  <code>map (g . f) = map g . map f</code>. Both the source and the target of our transformation are this <em>same
+  covariant</em> functor $\mathsf{L}$. There is no contravariance hiding here — contrast §ii.5a, where the variance flips
+  and ordinary naturality fails outright.</p>
+
+  <p><code>reverse</code> is a family $\rho_A : \mathsf{L}A \to \mathsf{L}A$, a candidate natural transformation
+  $\rho : \mathsf{L} \Rightarrow \mathsf{L}$ in the functor category $[\mathbf{Hask}, \mathbf{Hask}]$. The
+  <strong>naturality square</strong> (CTFP §1.10; the square $Gf \circ \alpha_a = \alpha_b \circ Ff$) instantiates, for
+  $f : A \to B$, to</p>
+
+  $$\mathtt{map}\,f \circ \rho_A = \rho_B \circ \mathtt{map}\,f \qquad\text{i.e.}\qquad \mathtt{map}\,f \circ \mathtt{reverse} = \mathtt{reverse} \circ \mathtt{map}\,f.$$
+
+  <h3>ii.1 A clean general proof (so the square is not a slogan)</h3>
+
+  <p>Parametricity will prove this <em>without looking at <code>reverse</code>'s code</em>. But to keep Arnold happy and
+  to show the square is <em>true</em>, here is the honest structural induction. Two lemmas; <code>++</code> is append,
+  <code>reverse [] = []</code>, <code>reverse (x:xs) = reverse xs ++ [x]</code>.</p>
+
+  <div class="callout law">
+    <span class="label">(L1) <code>map</code> distributes over append</span>
+    <p><code>map f (xs ++ ys) = map f xs ++ map f ys</code>. Induction on <code>xs</code>. <em>Base:</em>
+      <code>map f ([] ++ ys) = map f ys = [] ++ map f ys</code>. <em>Step:</em>
+      <code>map f ((x:xs) ++ ys) = f x : map f (xs ++ ys) = f x : (map f xs ++ map f ys) = map f (x:xs) ++ map f ys</code>. ∎</p>
+  </div>
+
+  <p><strong>(L2) the naturality square.</strong> Induction on <code>xs</code>. <em>Base:</em> both sides <code>[]</code>.
+  <em>Step:</em></p>
+<pre><code>map f (reverse (x:xs)) <span class="tok-o">=</span> map f (reverse xs <span class="tok-o">++</span> [x])
+                       <span class="tok-o">=</span> map f (reverse xs) <span class="tok-o">++</span> [f x]      <span class="tok-c">-- (L1)</span>
+                       <span class="tok-o">=</span> reverse (map f xs) <span class="tok-o">++</span> [f x]      <span class="tok-c">-- IH</span>
+                       <span class="tok-o">=</span> reverse (f x <span class="tok-o">:</span> map f xs)         <span class="tok-c">-- def reverse</span>
+                       <span class="tok-o">=</span> reverse (map f (x<span class="tok-o">:</span>xs)).          <span class="tok-c">-- def map</span></code></pre>
+  <p>∎ This proof is honest — and <strong>redundant</strong>. Parametricity says we never needed <code>reverse</code>'s
+  <em>definition</em>: every total inhabitant of <code>forall a. [a] -&gt; [a]</code> satisfies (L2). That is the content
+  of the next two sections.</p>
+
+  <h3>ii.2 Reynolds' abstraction theorem — why naturality is <em>free</em></h3>
+
+  <p>Reynolds' move (Wadler, <em>Theorems for Free!</em>) is to read each closed type not as a set but as a
+  <strong>relation between two interpretations</strong>. Each closed type $T$ induces a relation
+  $\mathcal{R}\llbracket T\rrbracket$; the <strong>abstraction theorem</strong> states: <em>every closed term is related
+  to itself</em>, $t\,\mathcal{R}\llbracket T\rrbracket\,t$. The relational action is defined by recursion on the
+  type:</p>
+
+  <ul>
+    <li><strong>Base / constant</strong> $C$: $\mathcal{R}\llbracket C\rrbracket$ is the identity (equality) relation.</li>
+    <li><strong>Arrow</strong> $S\to T$: $f\,(\mathcal{R}\llbracket S\to T\rrbracket)\,g$ iff for all $x,y$,
+      $x\,\mathcal{R}\llbracket S\rrbracket\,y \Rightarrow f\,x\,\mathcal{R}\llbracket T\rrbracket\,g\,y$.
+      (<em>Related inputs go to related outputs</em> — the logical relation for functions.)</li>
+    <li><strong>List</strong> $[S]$: $\mathcal{R}\llbracket[S]\rrbracket$ holds of two equal-length lists whose elements
+      are pointwise $\mathcal{R}\llbracket S\rrbracket$-related.</li>
+    <li><strong><code>forall a. T</code></strong>: $u\,\mathcal{R}\llbracket\forall a.T\rrbracket\,v$ iff <strong>for every
+      choice of a relation</strong> $\mathcal{S} \subseteq A \times A'$ between <em>any</em> two types, the instances are
+      related: $u_A\,\mathcal{R}\llbracket T\rrbracket[a\mapsto\mathcal{S}]\,v_{A'}$. <strong>This quantifier over
+      arbitrary relations is the heart of the matter.</strong></li>
+  </ul>
+
+  <p>Now <strong>specialize to functions.</strong> Take $\mathcal{S}$ to be the <em>graph</em> of $f : A \to A'$,
+  $\mathcal{S} = \{(x, f\,x)\}$. For a covariant functor, "two structures related by the graph of $f$" is exactly
+  "related by <code>fmap f</code>." Feeding the graph of $f$ into the <code>forall</code> clause for
+  <code>r :: forall a. [a] -&gt; [a]</code> yields precisely</p>
+
+  $$\mathtt{map}\,f \circ r = r \circ \mathtt{map}\,f.$$
+
+  <p>So: <strong>the naturality square is the abstraction theorem specialized to functional relations.</strong> This is
+  CTFP §1.10's "naturality follows from parametricity." No induction on <code>reverse</code> required — only its
+  <em>type</em>.</p>
+
+  <h3>ii.3 Wadler's calculus: reading the free theorem off the type mechanically</h3>
+
+  <p>The recipe, the load-bearing technique to internalize:</p>
+
+  <ol>
+    <li>For each universally quantified type variable <code>a</code>, introduce a relation variable; <strong>specialize it
+      to the graph of a function</strong> $f : a \to a'$.</li>
+    <li>Walk the type. Each <code>forall a.</code> contributes "$\forall f_a$". Each constructor <code>F a</code> in a
+      <strong>covariant</strong> (positive) position contributes <code>fmap_F f</code>; each in a
+      <strong>contravariant</strong> (negative) position pushes $f$ to the <em>other</em> side (variance decides
+      direction).</li>
+    <li>Read off the equation by demanding the term commute with all those maps.</li>
+  </ol>
+
+  <p>Worked mechanically, three times:</p>
+
+  <table>
+    <thead>
+      <tr><th>type</th><th>free theorem</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><code>r :: forall a. [a] -&gt; [a]</code></td><td><code>map f . r = r . map f</code></td></tr>
+      <tr><td><code>r :: forall a. a -&gt; a</code></td><td><code>f . r = r . f</code>, hence <code>r = id</code> (Wadler's classic)</td></tr>
+      <tr><td><code>flt :: forall a. (a -&gt; Bool) -&gt; [a] -&gt; [a]</code></td><td><code>map f . flt (p . f) = flt p . map f</code></td></tr>
+    </tbody>
+  </table>
+
+  <p>The <strong>middle row</strong> is the sharpest demonstration that parametricity gives <em>more than typing</em>.
+  <code>f . r = r . f</code> for <em>all</em> <code>f</code> forces <code>r = id</code>: take <code>f = const c</code> at a
+  fresh point — <code>r</code> cannot inspect or fabricate an <code>a</code>, so it must return its input unchanged.
+  Typing alone permits many functions of type <code>[a] -&gt; [a]</code>; parametricity prunes
+  <code>forall a. a -&gt; a</code> to the <strong>single</strong> inhabitant <code>id</code>.</p>
+
+  <p>The <strong>third row</strong> is the genuinely non-obvious one: filtering with <code>p . f</code> <em>before</em>
+  mapping equals filtering with <code>p</code> <em>after</em>. You did not prove this about any particular
+  <code>filter</code>; you read it off the type of <em>every</em> function of that shape.</p>
+
+  <div class="callout aside">
+    <span class="label">House-rule fence — what the free theorem does NOT give</span>
+    <p>For <code>r = reverse</code>, the type proves <em>only</em> the naturality square. It does <strong>not</strong>
+      prove <code>reverse . reverse = id</code> (an involution — needs induction), nor any <code>++</code>-antihomomorphism
+      law, nor uniqueness of <code>reverse</code> (its type is <em>also</em> inhabited by <code>id</code>, <code>tail</code>,
+      <code>init</code>, <code>take 5</code>, <code>const []</code>, <code>cycle</code>-prefixes — all equally natural).
+      Those are extra theorems.</p>
+    <p><strong>Constrained polymorphism narrows the quantifier.</strong> A free theorem for
+      <code>forall r. Monoid r =&gt; ...</code> quantifies the relation <strong>only over monoid homomorphisms</strong> $f$
+      (relations respecting <code>mempty</code>, <code>mappend</code>), not arbitrary functions. So <code>foldMap</code>'s
+      free theorem reads <code>f . foldMap g = foldMap (f . g)</code> <strong>only for <code>f</code> a monoid
+      homomorphism</strong>. Forgetting the "homomorphism only" clause is the standard over-claim; always check that a
+      constrained free theorem restricts its $f$. (This is the same shape of fence as 0008's <code>Applicative</code>
+      constraint on traversals.)</p>
+  </div>
+
+  <h3>ii.4 Strictly stronger than naturality: relations are more than graphs</h3>
+
+  <p>Naturality is the <em>graph</em> instance (§ii.2). But Reynolds quantifies over <strong>all</strong> relations —
+  including non-functional and partial ones. Two payoffs the naturality square cannot reach:</p>
+
+  <p><strong>One-sided / partial-identity relations.</strong> Take $\mathcal{S} = \{(x,x) \mid P\,x\}$, the
+  <strong>restriction relation</strong> of a predicate $P$ (a partial identity, <em>not</em> a function graph). The
+  abstraction theorem applied to <code>r :: forall a. [a] -&gt; [a]</code> with this $\mathcal{S}$ yields: <em>if every
+  element of <code>xs</code> satisfies $P$, then every element of <code>r xs</code> satisfies $P$.</em> Concretely,
+  <code>reverse</code> can only <strong>permute or copy</strong> elements drawn from its input; it can never synthesize a
+  new element, and it preserves length (take $\mathcal{S}$ the total relation). No naturality square states this — it is
+  a consequence of <em>relational</em> parametricity that strictly exceeds the functional fragment.</p>
+
+  <p><strong>Inhabitant pinning (counting).</strong> <code>forall a. a -&gt; a</code> $\cong \mathbf{1}$ (one inhabitant)
+  and <code>forall a. a -&gt; a -&gt; a</code> $\cong \mathbf{2}$ ($\cong$ <code>Bool</code>) are <em>counting</em> theorems
+  (in the total fragment — see §ii.7 for the admissibility caveat once <code>seq</code>/⊥ enter). A single commuting
+  square never counts inhabitants; the full relational theorem does. This is why the Church / Böhm–Berarducci encodings
+  of §ii.5b are <em>tight</em> isomorphisms and not mere retractions.</p>
+
+  <p>So the correct logical picture is a strict implication chain:</p>
+
+  $$\text{relational parametricity} \;\Longrightarrow\; \text{naturality} \;\Longrightarrow\; \text{well-typedness},$$
+
+  <p><strong>both arrows strict.</strong> CTFP states the first link; Reynolds' theorem is the strictly larger source.</p>
+
+  <h3>ii.5 Ends / coends — the categorical semantics of <code>forall</code> / <code>exists</code></h3>
+
+  <p>CTFP §3.10 makes the bridge exact. A type with a free variable appearing <strong>both</strong> co- and
+  contravariantly is a <strong>profunctor</strong>
+  $p : \mathbf{Hask}^{op} \times \mathbf{Hask} \to \mathbf{Set}$. For such $p$:</p>
+
+  <ul>
+    <li><strong><code>forall a. p a a</code> is the end</strong> $\int_a p\,a\,a$. The <strong>wedge condition</strong>
+      defining the end is automatically satisfied "due to parametricity." So <strong>"this polymorphic type satisfies its
+      naturality/wedge law for free" is literally the statement "the <code>forall</code> type <em>is</em> an
+      end."</strong></li>
+    <li><strong><code>exists a. p a a</code> is the coend</strong> $\int^a p\,a\,a$ (an existential /
+      universally-quantified data constructor).</li>
+    <li><strong>Natural transformations are an end:</strong>
+      $\mathrm{Nat}(F,G) = \int_c \mathbf{Hask}(Fc, Gc) =$ <code>forall c. F c -&gt; G c</code>. The wedge condition
+      spelled out <em>is</em> the naturality square $Gf \circ \tau_a = \tau_b \circ Ff$. Hence
+      <code>reverse :: forall a. [a] -&gt; [a]</code> inhabits
+      $\int_a \mathbf{Hask}(\mathsf{L}a, \mathsf{L}a) = \mathrm{Nat}(\mathsf{L}, \mathsf{L})$ — being a well-typed
+      inhabitant of that <code>forall</code> <em>is</em> being a natural transformation.</li>
+  </ul>
+
+  <h4>ii.5a Dinaturality — where ordinary naturality <em>fails</em></h4>
+
+  <p>When <code>a</code> occurs in <strong>mixed variance</strong> — e.g. <code>forall a. (a -&gt; a) -&gt; X</code>, or
+  the Yoneda witness <code>forall b. (a -&gt; b) -&gt; f b</code> — the family is <strong>not</strong> a natural
+  transformation in the ordinary sense: there is no single covariant (nor single contravariant) functor on each side to
+  hang the square on. CTFP §1.10 flags exactly this with <code>type a -&gt; a</code> ("the same type <code>a</code> is
+  used both in the negative and positive position … cannot be a natural transformation"). The naturality square fails
+  even to <em>typecheck</em>.</p>
+
+  <p>The correct generalization (CTFP §3.10) is a <strong>dinatural transformation</strong>: a family
+  $\alpha_a : p\,a\,a \to q\,a\,a$ on <strong>diagonals only</strong>, satisfying the hexagonal condition</p>
+
+  $$q\,\mathrm{id}\,f \circ \alpha_a \circ p\,f\,\mathrm{id} \;=\; q\,f\,\mathrm{id} \circ \alpha_b \circ p\,\mathrm{id}\,f,$$
+
+  <p>which is <strong>strictly weaker</strong> than naturality (an ordinary natural transformation is indexed by a
+  <em>pair</em> $\alpha_{ab}$; a dinatural one by a <em>single</em> $a$). The wedge condition of an end is the
+  dinaturality hexagon collapsed by a constant profunctor.</p>
+
+  <div class="callout aside">
+    <span class="label">Referee check</span>
+    <p>Any free theorem for a <em>mixed-variance</em> polymorphic type is a <strong>dinaturality</strong> square, not a
+      naturality square. Calling it "naturality" is an error.</p>
+  </div>
+
+  <p><strong>The contravariant dual deserves its own line</strong> (watch the variance flip). For two
+  <strong>contravariant</strong> functors — e.g. <code>Op r a = a -&gt; r</code> — a polymorphic function
+  <code>s :: forall a. (a -&gt; r) -&gt; (a -&gt; r)</code> is still a natural transformation, but <strong>in
+  $\mathbf{Hask}^{op}$</strong>: the square flips, and parametricity licenses <em>precomposition</em></p>
+
+  $$s_A(g \circ f) = s_B(g) \circ f \qquad (f \text{ on the } \textbf{inside}),$$
+
+  <p><strong>not</strong> the naive covariant law with <code>f</code> on the outside (that one is <em>false</em> in
+  general). The variance of the <em>enclosing</em> functor decides the direction of <code>f</code>; getting it backwards
+  is the classic contravariant pitfall first met in 0004.</p>
+
+  <h4>ii.5b Yoneda and Church encodings as free theorems</h4>
+
+  <ul>
+    <li><strong>Yoneda collapse</strong> (the <code>\t -&gt; t id</code> pattern):
+      $\;\forall b.\,(a \to b) \to f\,b \;\cong\; f\,a.$ The forward map is application at <code>id</code>:
+      <code>\t -&gt; t id</code>. The witness that this is an <em>iso</em> is exactly the free theorem (dinaturality in
+      <code>b</code>), which forces any inhabitant to factor as <code>\g -&gt; fmap g u</code> for a unique
+      <code>u = t id :: f a</code>. This is the covariant Yoneda lemma (0006) read as a parametricity theorem. End form:
+      $\int_b \mathbf{Set}(\mathbf{Hask}(a,b), f\,b) \cong f\,a$ — the Ninja Yoneda lemma. Note carefully: the free
+      theorem determines the <em>map</em>; it <strong>uses</strong> <code>Functor f</code>'s laws (it does not
+      <em>prove</em> them — those are a separate hypothesis).
+      <ul>
+        <li><em>(The genuine CoYoneda is the dual coend.)</em> If you want the <strong>co</strong>variant Yoneda's
+          existential sibling, it is the <strong>coend</strong> $\int^b \mathbf{Hask}(b,a) \times f\,b \;\cong\; f\,a$,
+          i.e. <code>exists b. (f b, b -&gt; a) ~= f a</code> — the co-wedge of the dinaturality of the same difunctor.
+          That existential form, not the <code>forall b. (a -&gt; b) -&gt; f b</code> above, is what "CoYoneda" properly
+          names.</li>
+      </ul>
+    </li>
+    <li><strong>Church / Böhm–Berarducci.</strong> Parametricity pins the encodings to <em>isomorphisms</em>, not mere
+      retractions:
+      <ul>
+        <li><code>forall r. (r -&gt; r) -&gt; r -&gt; r</code> $\cong$ <code>Nat</code> (Church numerals);</li>
+        <li><code>forall r. (a -&gt; r -&gt; r) -&gt; r -&gt; r</code> $\cong$ <code>[a]</code> (lists as their own right
+          fold, in the <code>flip foldr</code> argument order — <code>cons</code> then <code>nil</code>; the iso is
+          <code>build</code>/<code>foldr</code>, and its round trip is exactly the <code>foldr/build</code> <em>fusion</em>
+          law GHC uses);</li>
+        <li><code>forall r. (a -&gt; r) -&gt; r</code> $\cong$ <code>a</code> (CPS / double negation; <strong>Yoneda at
+          <code>f = Identity</code></strong>).</li>
+      </ul>
+      Without parametricity these are only <em>one-way</em> embeddings — "junk" inhabitants could break surjectivity.
+      Parametricity removes the junk; this is where §ii.4's inhabitant-pinning cashes out.</li>
+  </ul>
+
+  <h3>ii.6 The sharpest correct statement: ⇒ vs. ≅, and the obstruction</h3>
+
+  <p>Now the boundary the lens room taught us to police.</p>
+
+  <div class="callout law">
+    <span class="label">Natural transformation always; iso only when inhabitants are pinned</span>
+    <ul>
+      <li><strong>As a natural transformation</strong> $\rho : \mathsf{L} \Rightarrow \mathsf{L}$: <code>reverse</code>
+        <em>is</em> one, <strong>free</strong>, by §ii.2. Its components are the maps $\rho_A$.</li>
+      <li><strong>As a natural <em>iso</em></strong> $\mathsf{L} \cong \mathsf{L}$: <code>reverse</code> <em>is</em>
+        invertible, with inverse itself (<code>reverse . reverse = id</code>). <strong>But this is NOT a free
+        theorem.</strong> Involutivity needs the induction of §ii.1-style; the type <code>forall a. [a] -&gt; [a]</code>
+        does not entail it. A different inhabitant — <code>const []</code>, <code>take 3</code>, <code>tail</code> — has
+        the <em>same type</em>, is <em>equally natural</em>, and is <strong>not</strong> invertible.</li>
+    </ul>
+    <ul>
+      <li><strong>Free from the type:</strong> $\rho$ is a natural transformation (one-way ⇒). ✔</li>
+      <li><strong>Needs a separate proof:</strong> $\rho$ is a natural <em>iso</em> (components bijective, inverse =
+        itself). ✔ only after induction.</li>
+      <li><strong>Obstruction to "iso for free":</strong> the type is an <strong>end</strong> — a <em>limit</em>-shaped
+        object (§ii.5). Being a point of a limit guarantees the commuting (naturality) condition but says
+        <strong>nothing</strong> about invertibility of that point. Invertibility is a property of the <em>particular</em>
+        inhabitant, orthogonal to the relational structure the <code>forall</code> controls.</li>
+    </ul>
+  </div>
+
+  <div class="callout bridge">
+    <span class="label">The analogy to keep (and the trap we already fell into)</span>
+    <p>In the lens room (0007), <code>forall f. Functor f =&gt; (a -&gt; f a) -&gt; (s -&gt; f s)</code> gives the get/set
+      <strong>bijection + naturality</strong> for free but <strong>not</strong> the three lens laws (a constant getter
+      inhabits the type and breaks <code>get-set</code>). Here, <code>forall a. [a] -&gt; [a]</code> gives the
+      <strong>naturality square</strong> for free but <strong>not</strong> involutivity. <em>Same shape of fence, same
+      trap.</em> The constrained version (<code>Functor f =&gt;</code>) is moreover quantified over
+      <strong><code>Functor</code>-homomorphisms only</strong>, never "for all <code>f</code>."</p>
+  </div>
+
+  <p><strong>Where it <em>is</em> a clean iso, for free:</strong> Yoneda and the Church encodings (§ii.5b). There the
+  <code>forall</code> ranges so that the <em>only</em> inhabitants are images of the iso — parametricity makes the
+  candidate map both injective (naturality) and surjective (inhabitant pinning), so ⇒ upgrades to ≅. <strong>The
+  discriminator:</strong> an iso is free <strong>iff</strong> the relational theorem pins inhabitants to a single orbit
+  (Yoneda/Church); it is <strong>not</strong> free when the type merely <em>contains</em> the inhabitant among many
+  equally-typed siblings (<code>reverse</code> among <code>[a] -&gt; [a]</code>).</p>
+
+  <h3>ii.7 The honest limit: <code>seq</code>, ⊥, exceptions</h3>
+
+  <p>All of the above lives in the <strong>total</strong> fragment. In real GHC, <code>seq :: a -&gt; b -&gt; b</code>
+  can observe <em>definedness</em>, which <strong>breaks parametricity</strong>:</p>
+
+  <ul>
+    <li>The free theorem <code>f . r = r . f</code> for <code>r :: forall a. a -&gt; a</code> (forcing <code>r = id</code>)
+      <strong>fails</strong> once <code>seq</code> and ⊥ are admitted: <code>seq</code> distinguishes <code>⊥</code> from
+      <code>\_ -&gt; ⊥</code>, so the theorem now also permits <code>r = ⊥</code>. Wadler's relations must be restricted
+      to <strong>strict, bottom-reflecting</strong> (admissible) relations over <em>pointed</em> domains; then
+      <code>f</code> must be <strong>strict</strong> for the theorem to hold. (The inhabitant-counting of §ii.4 inherits
+      exactly this caveat: <code>forall a. a -&gt; a</code> $\cong \mathbf{1}$ holds only in the total / admissible
+      reading.)</li>
+    <li>For <code>reverse</code>, <code>map f . reverse = reverse . map f</code> survives for <strong>total,
+      finite</strong> lists and <strong>strict <code>f</code></strong>; it can fail on partial / infinite lists where
+      <code>reverse</code> diverges. Exceptions and <code>undefined</code> are ⊥ in disguise and carry the same
+      caveat.</li>
+  </ul>
+
+  <div class="callout aside">
+    <span class="label">Summary fence</span>
+    <p>The naturality square is free; the involution is not; the iso is free <em>only</em> in the inhabitant-pinning
+      cases (Yoneda/Church); and <em>all</em> of it is conditional on the strict/total reading once <code>seq</code> and
+      ⊥ are admitted. The corrected free theorems over admissible relations are Johann &amp; Voigtländer's (POPL
+      2004).</p>
+  </div>
+
+  <h3>ii.8 Two element-chases (to keep Arnold happy)</h3>
+
+  <p><strong>Functional chase (the naturality square).</strong> <code>f = (+1) :: Int -&gt; Int</code>,
+  <code>xs = [1,2,3]</code>.</p>
+  <ul>
+    <li>Left (<em>map then reverse</em>): <code>map (+1) [1,2,3] = [2,3,4]</code>; <code>reverse [2,3,4] = [4,3,2]</code>.</li>
+    <li>Right (<em>reverse then map</em>): <code>reverse [1,2,3] = [3,2,1]</code>; <code>map (+1) [3,2,1] = [4,3,2]</code>. ✔ equal.</li>
+  </ul>
+
+  <p><strong>Relational chase (what naturality cannot do).</strong> $P = \mathtt{even}$, <code>xs = [2,4,6]</code> (all
+  even). The partial-identity relation $\{(x,x) \mid \text{even } x\}$ predicts every element of <code>reverse xs</code>
+  is even: <code>reverse [2,4,6] = [6,4,2]</code> — all even. ✔ And it predicts <code>reverse</code> can
+  <strong>never</strong> output an odd number from an all-even input <em>whatever <code>reverse</code>'s code</em> — a
+  guarantee the single naturality square does not express, discharged here by one relational instance.</p>
+
+  <h2>(iii) The complete Haskell module</h2>
+
+  <p>The consolidated module is <strong>type-correct by reasoning</strong> (this machine has <em>no</em> Haskell
+  toolchain — see NOTES "Environment"; the review path is rigorous reasoning, the run path is play.haskell.org). The
+  QuickCheck properties are the <em>executable witnesses</em> of the laws proven by hand: <code>prop_naturality</code>
+  (free), <code>prop_length_preserved</code> (the relational, non-naturality consequence), <code>prop_involution</code>
+  (the SEPARATE, non-free law), and the Yoneda/Church round-trips (both exercising the <em>definitional</em> direction;
+  the genuinely-free direction <code>toCoyo . fromCoyo = id</code> is <strong>not</strong> QuickCheckable, as it needs a
+  polymorphic input). <code>Fun</code>/<code>Fn</code> generate a <em>heterogeneous</em> random
+  <code>f :: Int -&gt; Char</code> — the target type differs from the source, which is exactly what distinguishes a true
+  natural transformation from a payload-peeking impostor (§iv).</p>
+
+  <div class="task">
+    <span class="label">Do it · 20 minutes · run the free square, the relational consequence, the non-free involution, and the encoding isos</span>
+    <p>Paste the whole module into <a href="https://play.haskell.org/">play.haskell.org</a> and Run. (Reasoning-verified,
+      not yet compiler-checked.) Watch the naturality square pass (free), length-preservation pass (relational, not the
+      square), the involution pass (separate induction — and recall <code>const []</code> shares the type yet fails it),
+      the Yoneda/Church round-trips pass (definitional direction), and the <code>brokenSquareWitness</code>
+      <em>expect-fail</em> exhibit the §iv integration bug.</p>
+<pre><code><span class="tok-o">{-# LANGUAGE RankNTypes #-}</span>
+<span class="tok-o">{-# LANGUAGE ScopedTypeVariables #-}</span>
+
+<span class="tok-c">-- | Parametricity is naturality -- and strictly more, worked on</span>
+<span class="tok-c">--   reverse : [] ==&gt; [].</span>
+<span class="tok-c">--</span>
+<span class="tok-c">-- Source/target category: Hask (types as objects, total functions as</span>
+<span class="tok-c">-- morphisms; composition (.), identity id). The functor in play is the list</span>
+<span class="tok-c">-- endofunctor  [] : Hask -&gt; Hask,  COVARIANT: its action on morphisms is</span>
+<span class="tok-c">-- map :: (a -&gt; b) -&gt; ([a] -&gt; [b]), with NO argument flip (map id = id,</span>
+<span class="tok-c">-- map (g . f) = map g . map f). Both the source and the target of our natural</span>
+<span class="tok-c">-- transformation are this same covariant functor, so</span>
+<span class="tok-c">--   reverse :: forall a. [a] -&gt; [a]</span>
+<span class="tok-c">-- is a natural transformation [] ==&gt; [] (CTFP 1.10).</span>
+<span class="tok-c">--</span>
+<span class="tok-c">-- NOTE (this machine has no Haskell toolchain; see NOTES "Environment"):</span>
+<span class="tok-c">-- this module is type-correct by reasoning, and the QuickCheck properties are</span>
+<span class="tok-c">-- the *executable witnesses* of the laws proven by hand in the lesson. Run on</span>
+<span class="tok-c">-- play.haskell.org (add the QuickCheck package).</span>
+<span class="tok-k">module</span> <span class="tok-t">Parametricity</span> <span class="tok-k">where</span>
+
+<span class="tok-k">import</span> <span class="tok-t">Data.List</span> (foldl', sortOn)
+<span class="tok-k">import</span> <span class="tok-t">Test.QuickCheck</span>
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+<span class="tok-c">-- 1. The natural transformation itself, as a concrete total inhabitant.</span>
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+<span class="tok-c">-- A total, correct reversal; a legitimate component family t_a : [a] -&gt; [a].</span>
+rev <span class="tok-o">::</span> <span class="tok-k">forall</span> a<span class="tok-o">.</span> [a] <span class="tok-o">-&gt;</span> [a]
+rev <span class="tok-o">=</span> foldl' (flip (<span class="tok-o">:</span>)) []
+
+<span class="tok-c">-- The functor action of [] (Hask's fmap @[] is map), named so the naturality</span>
+<span class="tok-c">-- square reads off the type. mapL :: (a -&gt; b) -&gt; [a] -&gt; [b].</span>
+mapL <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> [a] <span class="tok-o">-&gt;</span> [b]
+mapL <span class="tok-o">=</span> map
+
+<span class="tok-c">-- &sect;3 Wadler's middle row: forall a. a -&gt; a is PINNED to id by its free</span>
+<span class="tok-c">-- theorem (f . r = r . f for all f forces r = id). Here is the only one.</span>
+poly_id <span class="tok-o">::</span> <span class="tok-k">forall</span> a<span class="tok-o">.</span> a <span class="tok-o">-&gt;</span> a
+poly_id <span class="tok-o">=</span> id
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+<span class="tok-c">-- 2. The Yoneda iso (covariant Yoneda lemma at f = []): the place the</span>
+<span class="tok-c">--    forall is a natural ISOMORPHISM, in contrast to the one-way arrow rev.</span>
+<span class="tok-c">--      forall b. (a -&gt; b) -&gt; [b]   ~=   [a]</span>
+<span class="tok-c">--    Specialised to the list functor f = []. (This is Yoneda, NOT CoYoneda:</span>
+<span class="tok-c">--    CoYoneda is the dual coend  exists b. ([b], b -&gt; a) ~= [a].)</span>
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+<span class="tok-k">newtype</span> <span class="tok-t">YonedaList</span> a <span class="tok-o">=</span> <span class="tok-t">YonedaList</span> { runCoyo <span class="tok-o">::</span> <span class="tok-k">forall</span> b<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> [b] }
+
+toCoyo <span class="tok-o">::</span> [a] <span class="tok-o">-&gt;</span> <span class="tok-t">YonedaList</span> a
+toCoyo xs <span class="tok-o">=</span> <span class="tok-t">YonedaList</span> (\k <span class="tok-o">-&gt;</span> map k xs)      <span class="tok-c">-- \k -&gt; fmap k xs</span>
+
+fromCoyo <span class="tok-o">::</span> <span class="tok-t">YonedaList</span> a <span class="tok-o">-&gt;</span> [a]
+fromCoyo (<span class="tok-t">YonedaList</span> g) <span class="tok-o">=</span> g id               <span class="tok-c">-- instantiate the quantifier at id</span>
+<span class="tok-c">-- fromCoyo . toCoyo = id  is immediate (map id = id).</span>
+<span class="tok-c">-- toCoyo . fromCoyo = id  is the FREE THEOREM of the polymorphic g</span>
+<span class="tok-c">--   (naturality in b forces g k = map k (g id)); NOT definitional, and NOT</span>
+<span class="tok-c">--   QuickCheckable (it needs a polymorphic YonedaList input -- see round2).</span>
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+<span class="tok-c">-- 3. Boehm-Berarducci: lists are their own right fold (one-way without</span>
+<span class="tok-c">--    parametricity; an iso WITH it). forall r. (a-&gt;r-&gt;r) -&gt; r -&gt; r ~= [a].</span>
+<span class="tok-c">--    (flip foldr argument order: cons first, then nil.)</span>
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+<span class="tok-k">newtype</span> <span class="tok-t">ChurchList</span> a <span class="tok-o">=</span> <span class="tok-t">ChurchList</span> { runList <span class="tok-o">::</span> <span class="tok-k">forall</span> r<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> r <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> r <span class="tok-o">-&gt;</span> r }
+
+fromList <span class="tok-o">::</span> [a] <span class="tok-o">-&gt;</span> <span class="tok-t">ChurchList</span> a
+fromList xs <span class="tok-o">=</span> <span class="tok-t">ChurchList</span> (\cons nil <span class="tok-o">-&gt;</span> foldr cons nil xs)
+
+toList <span class="tok-o">::</span> <span class="tok-t">ChurchList</span> a <span class="tok-o">-&gt;</span> [a]
+toList (<span class="tok-t">ChurchList</span> g) <span class="tok-o">=</span> g (<span class="tok-o">:</span>) []
+<span class="tok-c">-- toList . fromList = id holds (induction-free chase on [1,2,3]);</span>
+<span class="tok-c">-- fromList . toList = id is justified by the free theorem of the encoding</span>
+<span class="tok-c">-- (the foldr/build fusion law) and FAILS for non-parametric inhabitants</span>
+<span class="tok-c">-- (e.g. ones built with seq).</span>
+
+<span class="tok-c">-- &sect;5b CPS / double negation: (forall r. (a -&gt; r) -&gt; r) ~= a (Yoneda at Identity)</span>
+<span class="tok-k">newtype</span> <span class="tok-t">CPS</span> a <span class="tok-o">=</span> <span class="tok-t">CPS</span> { runCPS <span class="tok-o">::</span> <span class="tok-k">forall</span> r<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> r }
+toCPS <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">CPS</span> a
+toCPS a <span class="tok-o">=</span> <span class="tok-t">CPS</span> (\k <span class="tok-o">-&gt;</span> k a)
+fromCPS <span class="tok-o">::</span> <span class="tok-t">CPS</span> a <span class="tok-o">-&gt;</span> a
+fromCPS (<span class="tok-t">CPS</span> f) <span class="tok-o">=</span> f id
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+<span class="tok-c">-- 4. The integration-bug witness from the case study (&sect;iv): a monomorphic</span>
+<span class="tok-c">--    rearranger that peeks at the element LOSES the forall and breaks the</span>
+<span class="tok-c">--    naturality square whenever the transform reorders its key.</span>
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+<span class="tok-c">-- A genuine shape-only rearranger: forall a forces (NAT) by Reynolds.</span>
+arrange <span class="tok-o">::</span> <span class="tok-k">forall</span> a<span class="tok-o">.</span> [a] <span class="tok-o">-&gt;</span> [a]
+arrange <span class="tok-o">=</span> reverse <span class="tok-o">.</span> take 5            <span class="tok-c">-- newest-5; cannot inspect a</span>
+
+<span class="tok-c">-- The impostor: monomorphic, sorts on a payload field. NOT forall a.</span>
+arrangeBad <span class="tok-o">::</span> [(<span class="tok-t">Int</span>, <span class="tok-t">String</span>)] <span class="tok-o">-&gt;</span> [(<span class="tok-t">Int</span>, <span class="tok-t">String</span>)]
+arrangeBad <span class="tok-o">=</span> sortOn fst
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+<span class="tok-c">-- 5. The laws, as executable QuickCheck witnesses.</span>
+<span class="tok-c">--    Fun/Fn generate a HETEROGENEOUS random f :: Int -&gt; Char (target type</span>
+<span class="tok-c">--    differs from source) -- exactly what distinguishes a true natural</span>
+<span class="tok-c">--    transformation from a payload-peeking impostor.</span>
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+<span class="tok-c">-- (FREE) Naturality square: map f . rev = rev . map f. Proven by hand</span>
+<span class="tok-c">-- (lesson &sect;ii.1, L1+L2); the type alone guarantees it (&sect;ii.2).</span>
+prop_naturality <span class="tok-o">::</span> <span class="tok-t">Fun</span> <span class="tok-t">Int</span> <span class="tok-t">Char</span> <span class="tok-o">-&gt;</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_naturality (<span class="tok-t">Fn</span> f) xs <span class="tok-o">=</span>
+  (mapL f <span class="tok-o">.</span> rev) xs <span class="tok-o">==</span> (rev <span class="tok-o">.</span> mapL f) xs
+
+<span class="tok-c">-- (RELATIONAL, NOT naturality) length-preservation: take R = total relation;</span>
+<span class="tok-c">-- rev may only permute positions, never inspect/drop/duplicate.</span>
+prop_length_preserved <span class="tok-o">::</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_length_preserved xs <span class="tok-o">=</span> length (rev xs) <span class="tok-o">==</span> length xs
+
+<span class="tok-c">-- (SEPARATE LAW, NOT free) involution: needs its own induction via</span>
+<span class="tok-c">-- rev (a ++ b) = rev b ++ rev a. const [], take 3, tail share rev's type and</span>
+<span class="tok-c">-- are NOT involutive.</span>
+prop_involution <span class="tok-o">::</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_involution xs <span class="tok-o">=</span> rev (rev xs) <span class="tok-o">==</span> xs
+
+<span class="tok-c">-- (FREE: map id = id) Yoneda round-trip 1 (the DEFINITIONAL direction</span>
+<span class="tok-c">-- fromCoyo . toCoyo = id).</span>
+prop_coyo_round1 <span class="tok-o">::</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_coyo_round1 xs <span class="tok-o">=</span> fromCoyo (toCoyo xs) <span class="tok-o">==</span> xs
+
+<span class="tok-c">-- Yoneda round-trip 2, observed through a fixed continuation k (YonedaList</span>
+<span class="tok-c">-- has no Eq). This witnesses the SAME definitional round-trip</span>
+<span class="tok-c">-- fromCoyo . toCoyo = id seen through k: both sides reduce to map k xs.</span>
+<span class="tok-c">-- It does NOT witness the genuinely-free direction toCoyo . fromCoyo = id,</span>
+<span class="tok-c">-- which is not QuickCheckable at all (it needs a polymorphic YonedaList input,</span>
+<span class="tok-c">-- not one we built via toCoyo).</span>
+prop_coyo_round2 <span class="tok-o">::</span> <span class="tok-t">Fun</span> <span class="tok-t">Int</span> <span class="tok-t">Char</span> <span class="tok-o">-&gt;</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_coyo_round2 (<span class="tok-t">Fn</span> k) xs <span class="tok-o">=</span>
+  runCoyo (toCoyo (fromCoyo (toCoyo xs))) k <span class="tok-o">==</span> runCoyo (toCoyo xs) k
+
+<span class="tok-c">-- (FREE: induction-free chase) Church round-trip.</span>
+prop_church_round <span class="tok-o">::</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_church_round xs <span class="tok-o">=</span> toList (fromList xs) <span class="tok-o">==</span> xs
+
+<span class="tok-c">-- (&sect;iv) The integration bug as a property FAILURE: decode flips the ordering</span>
+<span class="tok-c">-- key, so map decode . arrangeBad /= arrangeBad . map decode.</span>
+brokenSquareWitness <span class="tok-o">::</span> [(<span class="tok-t">Int</span>, <span class="tok-t">String</span>)] <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+brokenSquareWitness xs <span class="tok-o">=</span>
+  map decode (arrangeBad xs) <span class="tok-o">==</span> arrangeBad (map decode xs)
+  <span class="tok-k">where</span> decode (k, s) <span class="tok-o">=</span> (negate k, s)        <span class="tok-c">-- decode reverses the fst-order</span>
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  putStrLn <span class="tok-s">"naturality  map f . rev = rev . map f  (FREE):"</span>
+  quickCheck prop_naturality
+  putStrLn <span class="tok-s">"length-preservation (relational, NOT naturality):"</span>
+  quickCheck prop_length_preserved
+  putStrLn <span class="tok-s">"involution (SEPARATE proof, NOT free):"</span>
+  quickCheck prop_involution
+  putStrLn <span class="tok-s">"Yoneda round-trip 1 (definitional, free: map id = id):"</span>
+  quickCheck prop_coyo_round1
+  putStrLn <span class="tok-s">"Yoneda round-trip 2 (definitional through k; free direction not QuickCheckable):"</span>
+  quickCheck prop_coyo_round2
+  putStrLn <span class="tok-s">"Church/Boehm-Berarducci round-trip:"</span>
+  quickCheck prop_church_round
+  putStrLn <span class="tok-s">"broken square (this SHOULD fail, exhibiting the &sect;iv bug):"</span>
+  quickCheck (expectFailure brokenSquareWitness)</code></pre>
+    <p style="margin-bottom:0"><strong>No local GHC on this box</strong> — paste into
+      <a href="https://play.haskell.org">https://play.haskell.org</a> and Run. (Reasoning-verified, not yet
+      compiler-checked.)</p>
+  </div>
+
+  <h2>(iv) Software-engineering case study: naturality as a load-bearing invariant</h2>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge</span>
+    <p><strong>A deterministic event-replay pipeline</strong> (think CQRS read-model rebuild, or a feature-store
+      backfill):</p>
+    <ul>
+      <li><code>fetch :: StreamId -&gt; IO [RawEvent]</code> — events in canonical order.</li>
+      <li><code>arrange :: forall a. [a] -&gt; [a]</code> — a <strong>shape-only</strong> windowing/reordering step
+        (dedup-by-position, newest-first, rolling <code>take k</code>, drop a warmup prefix). It is <code>forall a</code>
+        <strong>precisely to forbid it from reading payloads.</strong></li>
+      <li><code>decode :: RawEvent -&gt; DomainEvent</code> — the per-element transform, our <code>f</code>.</li>
+      <li><code>project :: [DomainEvent] -&gt; ReadModel</code> — a fold.</li>
+    </ul>
+    <p>The load-bearing law is the naturality square with <code>f := decode</code>:</p>
+    <blockquote><strong>Arrange–decode commutation:</strong> <code>map decode . arrange = arrange . map decode</code>.
+      <em>"It does not matter whether we window the raw events then decode, or decode everything then window — the read
+      model is identical."</em></blockquote>
+  </div>
+
+  <p>This is load-bearing because two services depend on it: <strong>ingest</strong> does <em>arrange-then-decode</em>
+  (cheap: it windows before paying decode cost), while <strong>replay/debug</strong> does <em>decode-then-arrange</em>
+  (it wants typed <code>DomainEvent</code>s in hand to log). The system is coherent only if both yield the same
+  <code>ReadModel</code>. The type <code>arrange :: forall a. [a] -&gt; [a]</code> discharges the square <em>for
+  free</em> — GHC rejects any body that inspects <code>a</code>, so the signature is itself a machine-checked
+  certificate.</p>
+
+  <p><strong>The integration bug a naturality violation produces.</strong> Someone "optimizes" <code>arrange</code> to
+  break ties by payload:</p>
+<pre><code><span class="tok-c">-- WRONG: monomorphic, peeks at the element</span>
+arrangeBad <span class="tok-o">::</span> [<span class="tok-t">RawEvent</span>] <span class="tok-o">-&gt;</span> [<span class="tok-t">RawEvent</span>]
+arrangeBad <span class="tok-o">=</span> sortOn eventTimestamp     <span class="tok-c">-- stable sort on a payload field</span></code></pre>
+  <p><code>arrangeBad :: [RawEvent] -&gt; [RawEvent]</code> has <strong>lost the <code>forall a</code></strong>. It now
+  satisfies the square only for <code>f</code> that preserve the <code>eventTimestamp</code> key — not for arbitrary
+  <code>f</code>.</p>
+
+  <p><em>Why unit tests pass.</em> Every test of <code>arrangeBad</code> asserts sorted order on <code>RawEvent</code>s —
+  green. Every test of <code>decode</code> — green. <strong>No single test exercises the square.</strong></p>
+
+  <p><em>How it manifests in integration.</em> Suppose <code>decode</code> derives a <strong>corrected</strong> timestamp
+  (clock-skew adjustment), so <code>decode</code> does <em>not</em> preserve the raw <code>eventTimestamp</code> ordering.
+  Then the ingest path windows by <em>raw</em> time, the replay path windows by <em>corrected</em> time, and the two read
+  models <strong>diverge for exactly the events whose raw and corrected order differ</strong> — a small, data-dependent
+  subset, right at the rolling-window boundary. The canonical "passes unit tests, fails in prod under real data" bug —
+  and it is <em>precisely a broken naturality square</em>.</p>
+
+  <p><em>The two-element element-chase that exposes it.</em> Pick <code>f = decode</code> and <code>e1, e2</code> with
+  <code>rawTime e1 &lt; rawTime e2</code> but <code>corrTime (decode e1) &gt; corrTime (decode e2)</code>. Then
+  <code>(map decode . arrangeBad) [e1,e2] = [d1,d2]</code> while
+  <code>(arrangeBad . map decode) [e1,e2] = [d2,d1]</code>. Square fails on a two-element witness.</p>
+
+  <p><em>The fix is to restore the type.</em> Keep <code>arrange :: forall a. [a] -&gt; [a]</code> genuinely shape-only,
+  and lift any payload-dependent ordering into an explicit, <em>named, shared</em> <code>sortOn key</code> applied on
+  exactly one side. Once <code>arrange</code> is <code>forall a</code>, the square is back for free and the divergence is
+  <strong>impossible by typing.</strong></p>
+
+  <p><strong>The refactor naturality <em>licenses</em>.</strong> Two stages duplicate work: ingest does
+  <code>arrange . map decode . arrange</code>; a downstream batch does <code>map decode . arrange</code>. Naturality lets
+  you push every <code>decode</code> to one side and fuse the arranges:</p>
+<pre><code>arrange . map decode . arrange
+  <span class="tok-o">=</span> arrange . (arrange . map decode)   <span class="tok-c">-- (NAT): push map decode left past one arrange</span>
+  <span class="tok-o">=</span> (arrange . arrange) . map decode   <span class="tok-c">-- associativity</span></code></pre>
+  <p>So all decoding consolidates into a <strong>single</strong> <code>map decode</code> at the boundary, and the two
+  <code>arrange</code>s collapse adjacent. The <em>commutation</em> step is (NAT) + associativity — <strong>no test
+  needed for that step.</strong></p>
+
+  <div class="callout aside">
+    <span class="label">House fence</span>
+    <p><code>arrange . arrange = arrange</code> (idempotence) is a <strong>separate</strong> claim needing its own proof;
+      naturality does <em>not</em> give it. The performance win "decode once, not twice" is sound, but its
+      <em>correctness</em> rests solely on (NAT).</p>
+  </div>
+
+  <p><em>Audit trail.</em> The type signature is the audit trail. Belt-and-suspenders, encode the square as a property
+  test over QuickCheck's <code>Fun Int Char</code> — a heterogeneous random <code>f</code> that a monomorphic
+  <code>[Int]-&gt;[Int]</code> rearranger could not even be typed into, and whose failing shrink reproduces the
+  two-element witness above.</p>
+
+  <p><strong>A second domain, in brief: keyed dedup over a <code>Map</code>.</strong>
+  <code>Data.Map.map :: (a -&gt; b) -&gt; Map k a -&gt; Map k b</code> makes <code>Map k</code> an endofunctor
+  <strong>covariant in the value</strong> (the key parameter is <em>not</em> a functor argument here). A rearranger
+  <code>compact :: forall a. Map k a -&gt; Map k a</code> that prunes keys <em>without reading values</em> forces</p>
+<pre><code><span class="tok-t">Data.Map</span>.map g . compact <span class="tok-o">=</span> compact . <span class="tok-t">Data.Map</span>.map g   <span class="tok-c">-- prune-then-migrate = migrate-then-prune</span></code></pre>
+  <p>— exactly what a cache-eviction layer and a schema-migration layer must agree on. Same bug class: if
+  <code>compact</code> secretly evicts by <strong>value</strong> (LRU on the payload), it loses the <code>forall a</code>,
+  and a value-migration <code>g</code> that changes the eviction key makes eviction-then-migrate diverge from
+  migrate-then-evict.</p>
+
+  <div class="callout aside">
+    <span class="label">Two honesty notes</span>
+    <p>(a) A <code>forall k. Ord k =&gt; ...</code> variant is <strong>constrained</strong> polymorphism: its free theorem
+      quantifies only over <strong>order-preserving (monotone) key maps / <code>Ord</code>-homomorphisms</strong>,
+      <em>not</em> arbitrary key functions. (b) Naturality gives the square; it does <strong>not</strong> give that
+      <code>compact</code> is idempotent or that it commutes with <code>union</code> — separate inductive
+      obligations.</p>
+  </div>
+
+  <h2>(v) The cross-field web — the same arrow, by genuine structural rhyme</h2>
+
+  <p>Each line is the <em>same shape</em>: <strong>a thing parametric over an unspecified object, forced by that
+  parametricity to commute with every change of object</strong> — a (di)natural transformation, an end
+  $\int_x \mathbf{C}(Fx, Gx)$.</p>
+
+  <ul>
+    <li><strong>Representation theory — Schur's lemma.</strong> A <code>forall a</code>-polymorphic map between two
+      functors is an element of $\mathrm{Nat}(F,G)$; a $G$-equivariant map between two <em>irreducible</em>
+      representations is an element of $\mathrm{Hom}_G(V,W)$, and Schur says that hom is $0$- or $1$-dimensional. The
+      <em>exact</em> analogue of "how many natural transformations $[] \Rightarrow []$ are there?" — both are
+      <em>intertwiners</em>, both counted by an end.</li>
+    <li><strong>Algebraic topology — naturality of the connecting homomorphism.</strong> The snake-lemma map
+      $\delta : H_n(C) \to H_{n-1}(A)$ is defined by a diagram chase and is <strong>natural in the short exact
+      sequence</strong> — a map forced to exist and to commute with every morphism of the indexing data, i.e. a wedge of
+      an end/coend.</li>
+    <li><strong>Differential geometry — naturality of <code>d</code>, and tensors as <code>forall</code>.</strong> The
+      exterior derivative commutes with every pullback (<code>d ∘ φ* = φ* ∘ d</code>): a natural transformation
+      $\Omega^k \Rightarrow \Omega^{k+1}$ between <em>contravariant</em> functors on <strong>Man</strong> — the
+      <em>same</em> variance flip you debugged in §ii.5a. "A tensor is multilinear and natural in the choice of basis" is
+      literally a <code>forall</code>-parametricity statement; physicists call it <em>covariance</em>, and Reynolds
+      motivated abstraction with exactly this relational invariance.</li>
+    <li><strong>Linear algebra — canonical vs. non-canonical iso.</strong> $V \cong V^{**}$ is <strong>natural</strong>
+      (a transformation that <em>is</em> an iso); $V \cong V^{*}$ is iso-only-<em>non</em>-naturally because $V^{*}$ is
+      <strong>contravariant</strong> — the precise "find where the iso fails" of §ii.5a and §ii.6, with the dual space
+      playing <code>Op</code>.</li>
+    <li><strong>Logic / proof theory — Curry–Howard.</strong> <code>forall a. a -&gt; a</code> has a <em>unique</em>
+      inhabitant because parametricity (the relational interpretation of second-order ∀) forces it; free theorems are the
+      <em>operational</em> face of System F's logical relation (Reynolds / Girard).</li>
+    <li><strong>Database theory — generic queries.</strong> A "generic" query must commute with every
+      permutation/embedding of the data domain (the genericity criterion): a <code>forall a</code> map respecting all
+      data isomorphisms — Reynolds in disguise, and the reason <code>reverse</code>-like queries cannot invent
+      atoms.</li>
+    <li><strong>Cryptography / security — non-interference.</strong> Relational parametricity <em>is</em> the proof
+      technique behind information-flow non-interference: "related inputs give related outputs" is "a low observer cannot
+      distinguish high inputs," and <code>seq</code>/exceptions (§ii.7) are precisely the <em>covert channels</em> that
+      break the free theorem.</li>
+    <li><strong>Physics — gauge / coordinate invariance.</strong> A law <code>forall frame</code> that "looks the same in
+      every frame" is a natural transformation over the groupoid of frame changes; the quantities that are <em>not</em>
+      invariant (Christoffel symbols, $V^{*}$-like objects) are the contravariant escapees of §ii.5a.</li>
+  </ul>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">For <em>any</em> closed <code>r :: forall a. [a] -&gt; [a]</code>, the type alone yields
+      <code>map f . r = r . map f</code>. Yet naturality does NOT pin down <code>r</code>. Which statement is correct
+      about the natural transformation you produced and its (non-)uniqueness? <em>(Problem 1.)</em></p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">The square uniquely determines <code>r = reverse</code>; source and target are <code>Op []</code> (contravariant)</button></li>
+      <li><button class="quiz-option">The square forces <code>r = id</code> by Wadler's <code>forall a. a -&gt; a</code> theorem; both functors are <code>[]</code></button></li>
+      <li><button class="quiz-option">Many inhabitants (<code>reverse</code>, <code>tail</code>, <code>const []</code>, …) share the SAME square; source and target are both the <em>covariant</em> endofunctor <code>[] : Hask → Hask</code>, and uniqueness is extra data the <code>forall</code> withholds</button></li>
+      <li><button class="quiz-option">Naturality plus the <code>Functor</code> laws of <code>[]</code> forces <code>r</code> unique; the functor is contravariant</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right. The type proves only the square of [] ⇒ [] (both covariant endofunctors Hask → Hask). reverse, tail, init, take 5, const [] all share that type and all satisfy the SAME square — so naturality does not pin r. Uniqueness is extra data, not handed to you by the forall."
+      data-wrong="The source and target are the SAME covariant endofunctor [] : Hask → Hask. And the square does NOT pin r: reverse, tail, const [], take 5 are all equally natural inhabitants of forall a. [a] -> [a]. Uniqueness is a separate fact the forall withholds (contrast forall a. a -> a, which IS pinned to id)."></div>
+  </div>
+
+  <div class="quiz" data-answer="3">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">The Yoneda witness <code>coyo : forall b. (a -&gt; b) -&gt; f b</code> has <code>b</code> in mixed
+      variance. What does parametricity give, and what does running it force? <em>(Problem 3.)</em></p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">An ordinary naturality square; it proves <code>f</code> is a functor</button></li>
+      <li><button class="quiz-option">Nothing — mixed variance means no free theorem exists at all</button></li>
+      <li><button class="quiz-option">A contravariant naturality square in <code>Hask^op</code>; it forces <code>coyo</code> constant</button></li>
+      <li><button class="quiz-option">A <em>dinaturality</em> hexagon (the square fails to typecheck); running it forces <code>coyo k = fmap k (coyo id)</code>, collapsing the polymorphic function to the single value <code>coyo id :: f a</code> — but it <em>uses</em> <code>f</code>'s functor laws, it does not prove them</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Exactly. b occurs both positively (in f b) and negatively (in a -> b), so the naturality square is ill-typed; the right notion is the dinaturality hexagon. Running it collapses coyo to fmap k (coyo id) — the covariant Yoneda lemma as a free theorem. You PROVED the map is determined; you USED fmap's laws (a separate hypothesis), you did not conclude them."
+      data-wrong="Mixed variance ⇒ the ordinary square is ill-typed; parametricity gives the DINATURALITY hexagon instead. It collapses coyo k = fmap k (coyo id), pinning the polymorphic function to one f a value (coyo id) — the Yoneda lemma read as a free theorem. Crucially it USES Functor f's laws; it does not prove f is a functor."></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">For the encoding <code>[a] ≅ forall r. (a -&gt; r -&gt; r) -&gt; r -&gt; r</code>, which half is
+      free and what would break the other half? <em>(Problem 4.)</em></p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Both halves are free unconditionally; nothing can break the iso</button></li>
+      <li><button class="quiz-option"><code>to . fro = id</code> is the half NOT free; parametricity delivers it, and <code>seq</code>/⊥ (Problem 6) admit a non-parametric inhabitant that would be the counterexample if parametricity failed</button></li>
+      <li><button class="quiz-option"><code>fro . to = id</code> is the non-free half; the <code>Functor</code> laws would break it</button></li>
+      <li><button class="quiz-option">Neither half holds without assuming <code>r</code> is a monoid</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right. fro . to = id is a definitional/induction-free chase; the STING is to . fro = id, which parametricity delivers only because every inhabitant is parametric. A non-parametric inhabitant — one built with seq (Problem 6) — would be the counterexample, so the language feature whose presence breaks the iso is seq/⊥. The functor a ↦ forall r. (a->r->r)->r->r is covariant and to/fro are natural in a."
+      data-wrong="The free, easy half is fro . to = id (a chase on [1,2,3]). The half that NEEDS parametricity is to . fro = id; it would have a counterexample if a non-parametric inhabitant existed — and the feature that admits one is seq/⊥ (Problem 6). Without parametricity only a one-way ⇒ (embedding) survives."></div>
+  </div>
+
+  <h2>Problems</h2>
+  <ol>
+    <li><strong>The warm-up that is secretly the whole course.</strong> Let <code>r : forall a. [a] -&gt; [a]</code> be
+      ANY closed term of that type (<code>reverse</code>, <code>tail</code>, <code>take 3</code>, <code>const []</code>,
+      cycle-then-take, …). Working only from the type, derive the free theorem and read off
+      <code>map f . r = r . map f</code> for every <code>f : a -&gt; b</code>. Name the source and target functors of the
+      natural transformation you produced and their variance. Then the sting: this type has MANY inhabitants, all
+      satisfying the SAME square — so naturality does NOT pin down <code>r</code>. Exhibit two genuinely different
+      inhabitants that are both natural <code>[] ⇒ []</code>, and state in one line the extra data a category theorist
+      needs to recover <code>r</code> uniquely. (Hint: how many natural transformations <code>[] ⇒ []</code> are there,
+      and what are they in bijection with?)</li>
+
+    <li><strong>The contravariant trap.</strong> Consider <code>s : forall a. (a -&gt; r) -&gt; (a -&gt; r)</code> for a
+      FIXED result type <code>r</code> — an endo on the CONTRAVARIANT functor <code>Op r</code>
+      (<code>Op r a = a -&gt; r</code>). Write down what parametricity gives. You get a square, but the vertical arrows
+      go the WRONG way because <code>Op r</code> is contravariant. Show by an explicit element-chase that for
+      <code>f : a -&gt; b</code> the only law parametricity licenses is <code>s_A(g . f) = (s_B g) . f</code>
+      (precomposition, <code>f</code> on the INSIDE), and that the naive covariant law (<code>f</code> on the outside) is
+      FALSE in general — give a concrete <code>r</code>, a concrete <code>s</code>, and an <code>f</code> that breaks it.
+      State precisely which functor's naturality you proved and in which category (<code>Hask^op</code>) it lives.</li>
+
+    <li><strong>Where <code>a</code> recurs with both variances — dinaturality.</strong> The Yoneda witness
+      <code>coyo : forall b. (a -&gt; b) -&gt; f b</code> has <code>b</code> occurring both positively and negatively.
+      (a) Explain in one sentence why the naturality square fails to typecheck. (b) State the dinaturality hexagon
+      parametricity gives instead, naming the difunctor <code>T : Hask^op × Hask -&gt; Set</code> whose diagonal is your
+      type. (c) Run the dinaturality condition and show it forces <code>coyo k = fmap k (coyo id)</code> — parametricity
+      ALONE collapses the polymorphic function to a single <code>f a</code> value <code>coyo id</code> (this is the
+      covariant Yoneda lemma as a free theorem; the genuine CoYoneda is the dual coend
+      <code>exists b. (f b, b -&gt; a)</code>). Note carefully: you proved the MAP is determined; you did NOT thereby
+      prove <code>f</code> is a functor — <code>fmap</code>'s laws are a separate hypothesis you USED, not
+      concluded.</li>
+
+    <li><strong>Find where the iso fails — Church / Böhm–Berarducci.</strong> The encoding claims
+      <code>[a] ≅ forall r. (a -&gt; r -&gt; r) -&gt; r -&gt; r</code>, naturally in <code>a</code> (note the FIXED
+      argument order: <code>cons :: a -&gt; r -&gt; r</code> first, then <code>nil :: r</code> — the <code>flip
+      foldr</code> shape used in the module). (a) Write the two maps to and fro and verify <code>fro . to = id</code> on
+      <code>[1,2,3]</code> by an explicit element-chase. (b) The sting: the other direction <code>to . fro = id</code> is
+      the half that is NOT free — parametricity delivers it, but only because every inhabitant is parametric. Pinpoint
+      exactly which inhabitant of the encoding type would be a COUNTEREXAMPLE to the iso if parametricity failed, and name
+      the language feature (Problem 6) whose presence would let that counterexample exist. (c) State, with variance, the
+      functor <code>a ↦ forall r. (a -&gt; r -&gt; r) -&gt; r -&gt; r</code> and confirm to/fro are natural in
+      <code>a</code>; say one sentence on why this is an ISO here but only a one-way ⇒ would survive if you dropped the
+      parametricity hypothesis.</li>
+
+    <li><strong>The lens end projects onto <code>view</code> and <code>over</code> — discharge the get/set fence.</strong>
+      Read <code>forall a. F a -&gt; G a</code> as the end <code>∫_a Set(Fa, Ga) = Nat(F,G)</code>. (a) For the CoYoneda
+      coend <code>∫^b (b -&gt; a) × f b</code> (the genuine CoYoneda, dual to Problem 3's Yoneda), use the coend's
+      universal property (its co-wedge condition is exactly the dinaturality of Problem 3) to show it is
+      <code>≅ f a</code>; identify the connecting map <code>f a -&gt; ∫^b (b-&gt;a) × f b</code> (the co-wedge injection
+      at <code>b = a</code>) and the map back. (b) Escalation: the lens type
+      <code>forall f. Functor f =&gt; (a -&gt; f a) -&gt; (s -&gt; f s)</code> (Lesson 0007) is a single end
+      <code>∫_f</code>; show that instantiating <code>f := Const a</code> gives <code>view</code> and
+      <code>f := Identity</code> gives <code>over</code> — the two ends of the same <code>forall</code>. State which
+      projection is a retract and which is not. Then DISCHARGE the house fence: exhibit a PARAMETRIC inhabitant of the
+      lens type whose induced get/set pair violates the get-set law (e.g. a constant getter), proving the
+      <code>forall</code> gives the get/set bijection + naturality FOR FREE but NOT the three lens laws — and note the
+      free theorem is quantified over <code>Functor</code>-homomorphisms only, never "for all <code>f</code>."</li>
+
+    <li><strong>The limits — where every free theorem above is conditional.</strong> Each earlier problem assumed the
+      ⊥-free, <code>seq</code>-free fragment. Break it. (a) <code>seq</code>: show <code>seq</code> distinguishes
+      <code>⊥</code> from <code>\_ -&gt; ⊥</code>, and use this to argue that the Problem-1 free theorem
+      <code>map f . r = r . map f</code> can FAIL in full Hask with <code>seq</code> for a strict <code>r</code> and
+      strict <code>f</code>. (b) bottom / exceptions: explain why the correct setting is not <strong>Set</strong> but a
+      category of pointed domains with strict-vs-lazy maps, and why parametricity must then be stated over STRICT,
+      bottom-reflecting (admissible) relations, narrowing every free theorem. (c) One sentence: which house-rule did the
+      naive Problems 1–5 quietly rely on, and what is the minimal hypothesis (<code>a</code> ranges over pointed domains,
+      relations admissible) that buys the theorems back? (Johann &amp; Voigtländer, POPL 2004.)</li>
+
+    <li><strong>The engineering chase.</strong> A replay pipeline has
+      <code>arrange :: forall a. [a] -&gt; [a]</code> (shape-only windowing) and
+      <code>decode :: RawEvent -&gt; DomainEvent</code>. (a) State the load-bearing law as a naturality square with
+      <code>f := decode</code>, and explain why the type alone discharges it. (b) Someone replaces <code>arrange</code>
+      with <code>arrangeBad = sortOn eventTimestamp</code>, and <code>decode</code> derives a corrected (skew-adjusted)
+      timestamp. Produce the explicit two-element witness <code>e1, e2</code> on which
+      <code>map decode . arrangeBad /= arrangeBad . map decode</code>, and explain why separate unit tests of
+      <code>arrange</code> and <code>decode</code> stay green. (c) Justify the consolidation
+      <code>arrange . map decode . arrange = (arrange . arrange) . map decode</code> citing exactly (NAT) +
+      associativity — then state precisely which further step (idempotence
+      <code>arrange . arrange = arrange</code>) is NOT licensed by naturality and needs its own proof.</li>
+  </ol>
+
+  <div class="callout law">
+    <span class="label">The discharge ledger (the referee will check this)</span>
+    <ul>
+      <li><strong>FREE (parametricity ⇒ the square):</strong> for <code>r : forall a. [a] -&gt; [a]</code>, the
+        naturality square <code>map f . r = r . map f</code> of <code>[] ⇒ []</code> (both covariant endofunctors
+        <strong>Hask → Hask</strong>). One-way, about <em>one</em> <code>r</code>; the collapse of Reynolds' relational
+        theorem at <code>graph(f)</code>.</li>
+      <li><strong>FREE, but only the OPPOSITE square:</strong> for contravariant <code>Op r</code>, precomposition
+        <code>s(g∘f) = s(g)∘f</code>, naturality in $\mathbf{Hask}^{op}$. The naive covariant law is <em>false</em>.</li>
+      <li><strong>FREE, but DINATURAL not natural:</strong> mixed-variance <code>a</code> (Yoneda) gives the dinaturality
+        hexagon; ordinary naturality is ill-typed. Parametricity <em>collapses</em> <code>coyo</code> to
+        <code>fmap (·) (coyo id)</code>.</li>
+      <li><strong>NOT free from the square alone:</strong> <em>uniqueness</em> of <code>r</code>; the <strong>functor
+        laws</strong> of <code>f</code> (Yoneda <em>uses</em> them); the <strong>three lens laws</strong> (0007 — only the
+        get/set bijection + naturality are free, witnessed by a parametric inhabitant breaking <code>get-set</code>); the
+        <code>to . fro = id</code> half of an encoding iso <em>without</em> the parametricity hypothesis.</li>
+      <li><strong>NOT free at all:</strong> anything under <code>seq</code>/⊥/exceptions — the free theorems hold only in
+        the admissible-relations fragment over pointed domains, and fail verbatim in full <code>Hask</code>.</li>
+      <li><strong>CONSTRAINED-polymorphism caveat:</strong> <code>forall f. Functor f =&gt; …</code> gives a free theorem
+        over <strong><code>Functor</code>-respecting relations only</strong>; say "over <code>Functor</code>-homomorphisms,"
+        never "for all <code>f</code>."</li>
+    </ul>
+  </div>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and ask the book</span>
+    <p><strong>Philip Wadler, <em>Theorems for Free!</em> (FPCA 1989), §2–§4</strong> — the mechanical recipe of §ii.3;
+      his <code>r : ∀a.[a]→[a]</code> example <em>is</em> Problem 1. <strong>John Reynolds, <em>Types, Abstraction and
+      Parametric Polymorphism</em> (IFIP 1983)</strong> — the abstraction theorem itself, the source of "parametricity is
+      relational, strictly stronger than function-graph naturality." <strong>Bainbridge–Freyd–Scedrov–Scott,
+      <em>Functorial Polymorphism</em> (TCS 1990)</strong> — dinaturality (Problem 3). <strong>CTFP §3.10</strong> — the
+      ends/coends bridge of §ii.5; <strong>Johann &amp; Voigtländer (POPL 2004)</strong> — the <code>seq</code>-corrected
+      theorems of §ii.7/Problem 6.</p>
+    <p><strong>This room is Yukita-grounded at the Yoneda/CoYoneda hinge.</strong> The "reverse-engineering polymorphic
+      functions" reading of "parametricity is naturality" — the engine of Problems 3 and 5 — is Yukita <strong>§7.5</strong>:
+      the <strong>CoYoneda collapse</strong> <code>forall b. (a -&gt; b) -&gt; f b ≅ f a</code> via the application map
+      <code>\t -&gt; t id</code>, which factors any inhabitant through <code>t id :: f a</code> — that is the
+      <strong>Yoneda lemma, Theorem 7.3</strong>. The free naturality square is Yukita <strong>§1.6</strong> (the
+      definition of a natural transformation and its naturality square). Ask the notebook for the cited grounding before
+      teaching:</p>
+<pre><code>notebooklm ask <span class="tok-s">"In &sect;7.5, how does the book reverse-engineer a polymorphic function forall b. (a -&gt; b) -&gt; f b into f a via (\t -&gt; t id), and how is that the Yoneda lemma (Thm 7.3)? Tie it to the naturality square of &sect;1.6."</span></code></pre>
+    <p>Local CT homes: Milewski, <em>CTFP</em> §1.10 <em>Natural Transformations</em>
+      (<code>src/content/1.10/natural-transformations.tex</code>) for the <code>type a -&gt; a</code> mixed-variance
+      caveat; §3.10 <em>Ends and Coends</em> for §ii.5; Loregian, <em>(Co)end Calculus</em> Ch. 1–2 for
+      <code>Nat(F,G) = ∫_a Set(Fa,Ga)</code>; and this project's
+      <code>lessons/0007-lenses-are-natural-transformations.html</code> for the get/set-bijection-vs-laws fence reused in
+      Problem 5. <strong>Yukita does not reach parametricity, ends, or coends — beyond the Yoneda hinge of §7.3/§7.5 this
+      room is CTFP-and-papers territory.</strong></p>
+  </div>
+
+  <p class="ask-teacher">📣 You can now derive a free theorem off a bare type, name the strict implication chain
+  <em>relational parametricity ⇒ naturality ⇒ well-typedness</em>, distinguish the <em>graph</em> instance (the square)
+  from the full relational theorem (length-preservation, inhabitant counting), spot the variance flip that turns the
+  square into <code>Hask^op</code> precomposition or a dinaturality hexagon, and locate every fence — involution, the
+  three lens laws, the <code>to . fro</code> half of an encoding iso, and the <code>seq</code>/⊥ collapse — that the
+  <code>forall</code> scrupulously withholds. This closes the ten-room deep dive on natural transformations.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li>Philip Wadler, <em>Theorems for Free!</em>, FPCA 1989 — §2–§4: the mechanical free-theorem calculus of §ii.3;
+        the <code>r : ∀a.[a]→[a]</code> example is Problem 1, and the <code>forall a. a -&gt; a ≅ id</code> middle row is
+        the sharpest "more than typing" demonstration.</li>
+      <li>John C. Reynolds, <em>Types, Abstraction and Parametric Polymorphism</em>, IFIP 1983 — the abstraction theorem:
+        every closed term is related to itself; the relational reading that is strictly stronger than function-graph
+        naturality (§ii.2, §ii.4).</li>
+      <li>E. S. Bainbridge, P. J. Freyd, A. Scedrov, P. J. Scott, <em>Functorial Polymorphism</em>, TCS 1990 —
+        dinaturality and why mixed variance forces the hexagon, not the square (§ii.5a, Problem 3).</li>
+      <li>Saunders Mac Lane, <em>Categories for the Working Mathematician</em>, §IX.4–§IX.6 (ends &amp; coends), §V.3
+        (Yoneda) — the $\int_a$ / $\int^a$ calculus behind §ii.5; and Loregian, <em>(Co)end Calculus</em> (CUP 2021),
+        Ch. 1–2, for the cleanest modern <code>Nat(F,G) = ∫_a Set(Fa, Ga)</code> and the Yoneda/CoYoneda coends.</li>
+      <li>Corrado Böhm &amp; Alessandro Berarducci (1985); Milewski, <em>CTFP</em> §2.5–§2.6 (Yoneda) + §10 (F-algebras /
+        Church encodings) — §ii.5b's encoding isos and exactly which half is free; CTFP §1.10 <em>Natural
+        Transformations</em> (<code>src/content/1.10/natural-transformations.tex</code>) for the <code>type a -&gt; a</code>
+        mixed-variance caveat.</li>
+      <li>Patricia Johann &amp; Janis Voigtländer, <em>Free theorems in the presence of <code>seq</code></em>, POPL 2004 —
+        §ii.7's corrected theorems over admissible relations and pointed domains (Problem 6).</li>
+      <li>Yukita §1.6 (definition of a natural transformation and its naturality square) and §7.3 Thm 7.3 (the Yoneda
+        lemma) / §7.5 (reverse-engineering polymorphic functions: the CoYoneda collapse
+        <code>forall b. (a -&gt; b) -&gt; f b ≅ f a</code> via <code>\t -&gt; t id</code>) — the grounded Yoneda hinge of
+        Problems 3 and 5. In this curriculum: 0004 (contravariance — the variance flip of §ii.5a), 0005 (natural
+        transformations), 0006 (Yoneda), 0007 (lenses = NTs — the get/set-bijection-vs-laws fence reused in Problem 5).</li>
+    </ol>
+    <div class="nav-row">
+      <a href="09-the-fiber-functor.html">◂ Room 9: The fiber functor</a>
+      <a href="00-overview.html">Overview ▸ all ten rooms</a>
+      <span></span>
+    </div>
+  </div>
+
+  <script src="../../assets/quiz.js"></script>
+</main>
+</body>
+</html>

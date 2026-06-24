@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Dive · The connecting homomorphism ∂ is a natural transformation</title>
+<link rel="stylesheet" href="../../assets/lesson.css">
+<script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']]},svg:{fontCache:'global'}};</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">DEEP DIVE 0008 · ROOM 5 · NATURAL TRANSFORMATIONS</p>
+    <h1>The connecting homomorphism $\partial : H_n(X,A) \Rightarrow H_{n-1}(A)$ is a natural transformation</h1>
+    <p class="subtitle"><em>The boundary map looks like a recipe with a choice baked in — lift a relative cycle, take its honest boundary, descend. The choices cancel; what remains is a natural transformation between two homology functors, and the very same arrow is produced, mechanically, by the Snake Lemma in any abelian category.</em></p>
+    <div class="meta">
+      <span>~24 minutes</span>
+      <span>Win: see ∂ as one natural transformation with six faces — and where the <code>forall</code> stops</span>
+      <span>Source: Weibel §1.3, §1.7 · Hatcher §2.1 (Thm 2.16)</span>
+    </div>
+  </header>
+
+  <p><strong>One-line thesis.</strong> The boundary map $\partial : H_n(X,A) \to H_{n-1}(A)$ looks, in the textbook, like a recipe with a choice baked into it — <em>"lift a relative cycle, take its honest boundary, descend."</em> The recipe's choices cancel; what remains is a <strong>natural transformation between two homology functors</strong>, and that single fact upgrades the long exact sequence from a string of groups attached to one pair into a <strong>functor valued in the category of long exact sequences</strong>. Strip the topology and the very same transformation is produced, mechanically, by the <strong>Snake Lemma</strong> in any abelian category. This is the homological face of the principle Lesson 0005 sold you: <em>a uniformly-defined polymorphic arrow is a natural transformation, and naturality is what makes diagram-chases legal.</em> And it carries the same scrupulous boundary Lesson 0007 drew for lenses — <em>the <code>forall</code> hands you the square for free; it never hands you the laws.</em></p>
+
+  <h2>(i) The picture, and why ∂ is the load-bearing rung</h2>
+
+  <p>Homology measures holes. A <em>pair</em> <code>(X,A)</code> with <code>A ⊆ X</code> measures holes of <code>X</code> <strong>relative to</strong> <code>A</code> — cycles that are allowed to have a boundary, as long as that boundary slips into <code>A</code>. So a class in $H_n(X,A)$ is "almost a cycle": its only failure to close happens down inside <code>A</code>. The connecting map ∂ does the obvious, indispensable thing: it <strong>reads off that failure</strong>. It takes a relative <code>n</code>-cycle and returns the genuine $(n{-}1)$-cycle that is its boundary, living one floor down, in <code>A</code>.</p>
+
+  <p>That is why ∂ <em>drops a dimension</em>, and why it is the rung that glues the three homologies of a pair into one long exact sequence:</p>
+
+<pre><code>··· → Hₙ(A) → Hₙ(X) → Hₙ(X,A) ──∂──► Hₙ₋₁(A) → Hₙ₋₁(X) → ···</code></pre>
+
+  <p>The miracle that makes this usable is not that ∂ exists. It is that ∂ is <strong>natural</strong>: a map of pairs induces a <em>commuting ladder</em>, and ∂ is one of its rungs. Naturality is what makes the Five Lemma — and every diagram-chase across ∂ — <em>legal</em>. This lesson is that one fact, made precise three ways (topological, abelian-categorical, Haskell-parametric) and then put to work.</p>
+
+  <h2>(ii) The precise mathematics</h2>
+
+  <h3>1. Name every category, pin every variance</h3>
+
+  <p>Fix a ground ring <code>R</code> (take $R = \mathbb{Z}$ for ordinary homology) and an integer <code>n</code>.</p>
+
+  <ul>
+    <li><strong><code>Pair</code></strong> — <em>topological pairs</em>. Objects are <code>(X,A)</code> with <code>A ⊆ X</code>; a morphism <code>f : (X,A) → (Y,B)</code> is a continuous <code>f : X → Y</code> with <code>f(A) ⊆ B</code>. There is a faithful <strong>restriction functor</strong>
+      $$ U : \mathsf{Pair} \longrightarrow \mathsf{Top}, \qquad (X,A) \mapsto A, \quad f \mapsto f|_A, $$
+      well-defined as a map of spaces <em>precisely because</em> <code>f(A) ⊆ B</code> — that side condition is exactly what keeps <code>U</code> a functor. There is also the <strong>whole-space</strong> functor <code>(X,A) ↦ X</code>. Both are <strong>covariant</strong>. (Reading <code>A</code> as the pair <code>(A, ∅)</code> gives the inclusion <code>Top ↪ Pair</code>.)</li>
+    <li><strong><code>Ab</code></strong> — abelian groups (or <code>R</code>-<code>Mod</code>).</li>
+  </ul>
+
+  <p>At each degree <code>n</code> there are three functors <code>Pair → Ab</code>, <strong>all covariant</strong>:</p>
+  $$ H_n(-,-), \qquad H_n(\text{whole}), \qquad H_{n-1} \circ U. $$
+  <p>The connecting homomorphism is a family of group maps $\partial_{(X,A)} : H_n(X,A) \to H_{n-1}(A)$, i.e. a candidate component-wise arrow</p>
+  $$ \boxed{\;\partial:\; H_n(-,-)\;\Longrightarrow\;H_{n-1}\circ U\;}\qquad\text{as functors } \mathsf{Pair}\to\mathsf{Ab}. $$
+
+  <div class="callout law">
+    <span class="label">Variance audit (House Rule 1)</span>
+    <p>$H_n(-,-) : \mathsf{Pair} \to \mathsf{Ab}$ covariant. $U : \mathsf{Pair} \to \mathsf{Top}$ covariant. $H_{n-1} : \mathsf{Top} \to \mathsf{Ab}$ covariant. The composite target $H_{n-1} \circ U$ is covariant. Hence ∂ is an honest natural transformation of <strong>covariant</strong> functors — the naturality square below is the <em>covariant</em> square, <strong>no contravariant flip</strong>. The flip appears only in the cohomology dual of §7, where <em>every</em> arrow dualizes to contravariant and $\delta : H^{n-1}(A) \Rightarrow H^n(X,A)$ <strong>raises</strong> degree.</p>
+  </div>
+
+  <p>The naturality square, for <code>f : (X,A) → (Y,B)</code>:</p>
+
+  <svg viewBox="0 0 560 230" xmlns="http://www.w3.org/2000/svg" role="img"
+       width="100%" font-family="monospace" font-size="14"
+       aria-label="Naturality square for the connecting homomorphism: partial after f-star equals f-restricted-A-star after partial">
+    <defs>
+      <marker id="nh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+      </marker>
+    </defs>
+    <!-- top row -->
+    <text x="90"  y="46" fill="#14130f" text-anchor="middle">Hₙ(X,A)</text>
+    <text x="470" y="46" fill="#14130f" text-anchor="middle">Hₙ₋₁(A)</text>
+    <!-- bottom row -->
+    <text x="90"  y="206" fill="#14130f" text-anchor="middle">Hₙ(Y,B)</text>
+    <text x="470" y="206" fill="#14130f" text-anchor="middle">Hₙ₋₁(B)</text>
+    <!-- top arrow -->
+    <line x1="150" y1="40" x2="410" y2="40" stroke="#7a1f12" stroke-width="1.6" marker-end="url(#nh)"/>
+    <text x="280" y="28" fill="#7a1f12" text-anchor="middle" font-size="13">∂₍ₓ,ₐ₎</text>
+    <!-- bottom arrow -->
+    <line x1="150" y1="200" x2="410" y2="200" stroke="#7a1f12" stroke-width="1.6" marker-end="url(#nh)"/>
+    <text x="280" y="224" fill="#7a1f12" text-anchor="middle" font-size="13">∂₍ᵧ,ᵦ₎</text>
+    <!-- left vertical -->
+    <line x1="90" y1="58" x2="90" y2="186" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#nh)"/>
+    <text x="74" y="128" fill="#1f4d6b" text-anchor="end" font-size="13">f∗</text>
+    <!-- right vertical -->
+    <line x1="470" y1="58" x2="470" y2="186" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#nh)"/>
+    <text x="486" y="128" fill="#1f4d6b" text-anchor="start" font-size="13">(f|ₐ)∗</text>
+  </svg>
+
+  <p>i.e.</p>
+  $$ \boxed{\;\partial_{(Y,B)}\circ f_* \;=\; (f|_A)_*\circ \partial_{(X,A)}\;}\tag{N} $$
+
+  <p>This single commuting square, holding for every <code>n</code> and every <code>f</code>, <em>is</em> the statement "the long exact sequence is a <strong>map</strong> of long exact sequences." The Five Lemma chase is permitted <strong>because</strong> these rungs commute; remove (N) and the chase is a non-sequitur.</p>
+
+  <h3>2. General proof of naturality (not one element)</h3>
+
+  <p>We do <strong>not</strong> chase a representative cycle. We exhibit ∂ as built from natural pieces and invoke functoriality of homology.</p>
+
+  <p>The pair <code>(X,A)</code> has a <strong>short exact sequence of singular chain complexes</strong>, natural in <code>(X,A)</code>:</p>
+  $$ 0\longrightarrow C_\bullet(A)\xrightarrow{\;i_\bullet\;} C_\bullet(X)\xrightarrow{\;j_\bullet\;} C_\bullet(X,A)\longrightarrow 0,\qquad C_\bullet(X,A):=C_\bullet(X)/C_\bullet(A). $$
+  <p>"Natural" means: a pair-map <code>f : (X,A) → (Y,B)</code> induces a commuting ladder of chain maps $C_\bullet(f)$ between the two short exact sequences, because $f_\#$ on chains sends <code>A</code>-simplices to <code>B</code>-simplices (<code>f(A) ⊆ B</code>), so it descends to the quotients. This is a morphism in the category $\mathsf{SES}(\mathsf{Ch}(\mathsf{Ab}))$ of short exact sequences of chain complexes.</p>
+
+  <p>Now apply the <strong>machine that turns a SES of complexes into a long exact sequence</strong>. That machine — proven once, in §3, by the Snake Lemma — is itself a <strong>functor</strong></p>
+  $$ \mathrm{LES}:\;\mathsf{SES}(\mathsf{Ch}(\mathsf{Ab}))\longrightarrow \mathsf{LES}(\mathsf{Ab}) $$
+  <p>into the category of long exact sequences (objects: long exact sequences; morphisms: degreewise commuting ladders). Functoriality of <code>LES</code> is <em>precisely</em> the statement that <strong>every</strong> induced map commutes with <strong>every</strong> structure map of the LES, ∂ included. Therefore (N) is <em>one of the commuting squares of the morphism</em> $\mathrm{LES}(C_\bullet f)$. <strong>No representative is touched</strong>: naturality of ∂ is <strong>inherited</strong> from naturality of the chain-level SES plus functoriality of <code>LES</code>. The element-chase of §9 merely re-derives the same square by hand, to pay Arnold's tax.</p>
+
+  <p>That this is a <em>map of exact sequences</em> is the real content: the three vertical families $f_*$ assemble the entire ladder</p>
+
+  $$
+  \begin{array}{ccccccc}
+  \cdots\to & H_n(A) & \to & H_n(X) & \to & H_n(X,A) & \xrightarrow{\partial} & H_{n-1}(A)\to\cdots\\
+  & \downarrow{\scriptstyle f_*} & & \downarrow{\scriptstyle f_*} & & \downarrow{\scriptstyle f_*} & & \downarrow{\scriptstyle f_*}\\
+  \cdots\to & H_n(B) & \to & H_n(Y) & \to & H_n(Y,B) & \xrightarrow{\partial} & H_{n-1}(B)\to\cdots
+  \end{array}
+  $$
+
+  <p>and (N) is just its rightmost square.</p>
+
+  <h3>3. The Snake Lemma: where ∂ is <em>constructed</em>, abstractly</h3>
+
+  <p>Forget topology. In any <strong>abelian category</strong> $\mathcal{A}$ (exactly the generality the construction needs — kernels, cokernels, and "image = kernel of cokernel"), the Snake Lemma takes a commuting diagram with exact rows</p>
+
+  $$
+  \begin{array}{ccccccccc}
+  & 0\to & A & \xrightarrow{a} & B & \xrightarrow{b} & C & \to 0\\
+  & & \downarrow{\scriptstyle f} & & \downarrow{\scriptstyle g} & & \downarrow{\scriptstyle h}\\
+  & 0\to & A' & \xrightarrow{a'} & B' & \xrightarrow{b'} & C' & \to 0
+  \end{array}
+  $$
+
+  <p>and produces an exact sequence</p>
+  $$ 0\to\ker f\to\ker g\to\ker h\xrightarrow{\ \delta\ }\operatorname{coker}f\to\operatorname{coker}g\to\operatorname{coker}h\to 0 $$
+  <p>in which $\delta : \ker h \to \operatorname{coker} f$ is <strong>the</strong> connecting map. Applied to chains, with <code>f,g,h</code> the differentials $d_n$, this gives the <code>LES</code> of §2: $H_n = \ker d_n / \operatorname{im} d_{n+1}$, and the snake's $\delta$ in adjacent degrees becomes the LES's ∂.</p>
+
+  <p><strong>Construction of δ (the zig-zag).</strong> Take $c \in \ker h \subseteq C$.</p>
+
+  <ol>
+    <li><code>b</code> is epi (top row exact at <code>C</code>), so <strong>choose</strong> $\beta \in B$ with $b(\beta) = c$. <em>(choice — $\beta$ defined only up to $\ker b = \operatorname{im} a$.)</em></li>
+    <li>Push down: $g(\beta) \in B'$. Because the right square commutes and $h(c) = 0$, we get $b'(g(\beta)) = h(b(\beta)) = h(c) = 0$, so $g(\beta) \in \ker b' = \operatorname{im} a'$ (bottom row exact at <code>B'</code>).</li>
+    <li>$a'$ is mono (bottom row exact at <code>A'</code>), so there is a <strong>unique</strong> $\alpha' \in A'$ with $a'(\alpha') = g(\beta)$. Define $\delta(c) = [\alpha'] \in \operatorname{coker} f$.</li>
+  </ol>
+
+  <p><strong>The well-definedness is the theorem, and it is where the two choices cancel.</strong> Replace $\beta$ by $\beta + a(\alpha_0)$ (the only freedom). Then $g(\beta + a\alpha_0) = g(\beta) + g(a\alpha_0) = g(\beta) + a'(f\alpha_0)$ (left square commutes), so $\alpha'$ changes by $f(\alpha_0)$, i.e. $[\alpha']$ is <strong>unchanged in $\operatorname{coker} f$</strong>. The quotient by $\operatorname{im} f$ is <em>exactly engineered</em> to absorb the ambiguity introduced by the lift. That cancellation — not the typing — is the content. <strong>This well-definedness is a separate theorem to prove</strong>, the discharge for §9's chase; it is <em>not</em> a free gift.</p>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>Honest scope (House Rule).</strong> Snake holds in an <strong>abelian</strong> category. In a merely additive or pre-abelian category it can fail — you need image = coimage. The <em>triangulated</em> generalization (§6) is the right home when the category is not abelian (derived / stable homotopy categories), where "exact sequence" is replaced by "distinguished triangle."</p>
+  </div>
+
+  <h3>4. Naturality as the license for the diagram-chase lemmas</h3>
+
+  <p>The Five Lemma, the 3×3 lemma, and the Four Lemma are statements about <strong>morphisms of exact sequences</strong> — i.e. theorems about natural transformations. Their hypotheses are "the vertical maps commute with the horizontal structure maps," which are naturality squares.</p>
+
+  <ul>
+    <li><strong>Five Lemma.</strong> Given a ladder of two exact sequences with vertical maps $\varphi_1,\dots,\varphi_5$, if $\varphi_1,\varphi_2,\varphi_4,\varphi_5$ are isos then $\varphi_3$ is. <em>Every step of its proof uses that a vertical map commutes with a horizontal one</em> — including the horizontal ∂. So naturality of ∂ is not decoration; it is a hypothesis the Five Lemma <strong>silently consumes</strong>.</li>
+    <li><strong>Consequence.</strong> A map of pairs <code>f : (X,A) → (Y,B)</code> inducing isos $H_*(A) \cong H_*(B)$ and $H_*(X) \cong H_*(Y)$ induces isos $H_*(X,A) \cong H_*(Y,B)$ — <em>proved by the Five Lemma applied to the §2 ladder, legal only because ∂ is natural.</em></li>
+  </ul>
+
+  <h3>5. δ-functors: ∂ as a <em>universal</em> connecting map</h3>
+
+  <p>The most invariant statement of "what ∂ is" comes from Grothendieck. A (homological) <strong>δ-functor</strong> $T_\bullet = (T_n)_{n\geq 0} : \mathcal{A} \to \mathcal{B}$ is a sequence of additive functors with, for <strong>every</strong> SES $0 \to A \to B \to C \to 0$, connecting maps $\delta_n : T_n(C) \to T_{n-1}(A)$ such that (i) the long sequence is exact and (ii) $\delta$ is <strong>natural</strong> in the SES (precisely (N), one categorical level up).</p>
+
+  <p>A δ-functor is <strong>universal</strong> if any natural transformation $T_0 \Rightarrow S_0$ to the <code>0</code>-part of another δ-functor extends <em>uniquely</em> to a morphism of δ-functors. Grothendieck's theorem: if the $T_n$ are <strong>effaceable</strong> for $n > 0$ (every object embeds in one killing $T_n$), then $T_\bullet$ is universal, hence <strong>determined up to unique isomorphism by $T_0$</strong>. Singular $H_\bullet$, $\mathrm{Tor}_\bullet^R(M,-)$, and $\mathrm{Ext}^\bullet_R(M,-)$ are the universal δ-functors extending their degree-<code>0</code> parts.</p>
+
+  <div class="callout law">
+    <span class="label">Punchline</span>
+    <p>∂ is <em>not a construction you chose</em> — it is the unique connecting map the universal property forces. Two definitions of ∂ (singular chains vs. abstract derived-functor $\delta$) must agree because uniqueness leaves no room. This is the deepest sense in which "the choices cancel." Abstractly: a cohomological δ-functor + its connecting maps is an <strong>initial object</strong> among δ-functors extending $H^0$, and the long exact sequence is the unique morphism out of it — a <code>fold</code>. This is <em>why</em> Tor and Ext have <strong>canonical</strong> connecting maps.</p>
+  </div>
+
+  <p>The Tor/Ext long exact sequences are the same phenomenon, from $0 \to A \to B \to C \to 0$:</p>
+  $$\cdots\to\mathrm{Tor}_n(M,A)\to\mathrm{Tor}_n(M,B)\to\mathrm{Tor}_n(M,C)\xrightarrow{\ \delta\ }\mathrm{Tor}_{n-1}(M,A)\to\cdots$$
+  $$\cdots\to\mathrm{Ext}^n(M,A)\to\mathrm{Ext}^n(M,B)\to\mathrm{Ext}^n(M,C)\xrightarrow{\ \delta\ }\mathrm{Ext}^{n+1}(M,A)\to\cdots$$
+  <p>with the <strong>same δ produced by the same Snake Lemma</strong> applied to a resolution.</p>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>Variance warning (the classic sign-trap).</strong> $\mathrm{Ext}^n(M,-)$ is <strong>covariant</strong> (its δ raises degree, traversing the sequence forward); $\mathrm{Ext}^n(-,N)$ is <strong>contravariant</strong> (its δ <em>also</em> raises degree but runs the <strong>other way</strong> around the sequence). Confusing the two is the canonical Ext sign error. (Connecting back to Lesson 0004: this is exactly the arrow-flip of a contravariant functor, now in the first Ext slot.)</p>
+  </div>
+
+  <h3>6. Triangulated categories: ∂ as the <em>rotation</em> of a triangle</h3>
+
+  <p>The cleanest home for ∂ when exactness is unavailable is a <strong>triangulated category</strong> $\mathcal{T}$ (e.g. the derived category $D(\mathcal{A})$ or a stable homotopy category) with shift <code>[1]</code>. A SES of complexes becomes a <strong>distinguished triangle</strong></p>
+  $$ C_\bullet(A)\to C_\bullet(X)\to C_\bullet(X,A)\xrightarrow{\ \partial\ } C_\bullet(A)[1]. $$
+  <p>Here ∂ <em>is literally the third edge of the triangle</em>, and "raise degree by 1 / shift by <code>[1]</code>" is what was hiding in "$H_n \to H_{n-1}$." The long exact sequence is the image of the triangle under a <strong>homological functor</strong> $H_0 = \operatorname{Hom}(\mathbb{1}, -)$ (or $H_n$): <em>homological functors send triangles to long exact sequences</em>. The <strong>octahedral axiom</strong> is exactly the bookkeeping that makes connecting maps for a nested pair <code>A ⊆ B ⊆ X</code> compatible — the triangulated avatar of the LES of a triple, and of the compatibility the Snake Lemma proves by hand. There is <strong>no literal $\partial\circ\partial$ inside a single distinguished triangle</strong>; the genuine vanishing statement is that <strong>the composite of two consecutive connecting maps in the long exact sequence of a triple <code>A ⊆ B ⊆ X</code> is zero</strong> — equivalently, the $d_2$ of the associated (filtration) spectral sequence — and that is the coherence the octahedral axiom enforces. Naturality (N) becomes "the third edge is functorial in morphisms of triangles."</p>
+
+  <h3>7. The de Rham–singular pairing: ∂ is transpose to <em>d</em></h3>
+
+  <p>On a smooth manifold the integration pairing $\langle \omega, c\rangle = \int_c \omega$ between de Rham forms and smooth singular chains satisfies <strong>Stokes</strong>: $\int_{\partial c} \omega = \int_c d\omega$, i.e.</p>
+  $$ \boxed{\;\langle\,\omega,\partial c\,\rangle=\langle\,d\omega,\,c\,\rangle\;}. $$
+  <p>This says <code>d</code> and ∂ are <strong>mutually adjoint (transpose) operators</strong> for the pairing. The de Rham theorem upgrades it to a <strong>perfect pairing</strong> $H^n_{dR}(M) \otimes H_n(M;\mathbb{R}) \to \mathbb{R}$, so $\delta$ (the cohomology connecting map) is the <em>adjoint</em> of ∂. The relative form: $\delta : H^{n-1}_{dR}(A) \to H^n_{dR}(M,A)$ is transpose to $\partial : H_n(M,A) \to H_{n-1}(A)$ under the relative pairing.</p>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>Variance again.</strong> Passing to forms flips covariant homology to <strong>contravariant</strong> cohomology — $H^n_{dR}(-) : \mathsf{Man}^{op} \to \mathsf{Vect}$, pullback $f^*$ goes the wrong way. The pairing $\operatorname{Hom}(-,k)$ of a covariant functor lands in a contravariant one, so $\delta = d$ is natural for $f^*$, <strong>not</strong> for $f_*$. (See Problem 4: expecting the single dual of the natural ∂ to be natural for the <em>original</em> variance is a category error.)</p>
+  </div>
+
+  <h3>8. The sharpest correct statement: where ∂ is iso, where only ⇒, and the obstruction (House Rule 2)</h3>
+
+  <ul>
+    <li><strong>Always: ∂ is a natural transformation (a one-way ⇒), never an isomorphism on the nose.</strong> Its very job is to be the <em>non-iso</em> connecting link — it measures the failure of $H_n(X) \to H_n(X,A)$ to be onto and of $H_{n-1}(A) \to H_{n-1}(X)$ to be injective. Exactness pins it precisely:
+      <ul>
+        <li>$\partial$ is <strong>injective</strong> iff $H_n(X) \to H_n(X,A)$ is zero;</li>
+        <li>$\partial$ is <strong>surjective</strong> iff $H_{n-1}(A) \to H_{n-1}(X)$ is zero;</li>
+        <li>$\partial$ is an <strong>iso exactly when both adjacent maps $H_n(X) \to H_n(X,A)$ and $H_{n-1}(A) \to H_{n-1}(X)$ are zero.</strong> Vanishing of the <em>flanking <code>X</code>-homologies</em> $H_n(X)$ and $H_{n-1}(X)$ is a <strong>sufficient special case</strong> (it forces both adjacent maps to be zero), e.g. when <code>X</code> is contractible: then $\partial : H_n(X,A) \cong H_{n-1}(A)$ for $n \geq 2$ — the suspension/cone isomorphism; concretely $(D^n, S^{n-1})$ gives $\partial : H_n(D^n, S^{n-1}) \cong \tilde H_{n-1}(S^{n-1})$, the iso that <em>computes the spheres</em>. <strong>The obstruction to iso elsewhere is precisely the non-vanishing of the inclusion-induced $i_* : H_*(A) \to H_*(X)$ in degrees <code>n</code> and <code>n−1</code></strong> — i.e. those two adjacent maps being nonzero.</li>
+      </ul>
+    </li>
+    <li><strong>The surrounding SES splits iff an extension class vanishes.</strong> The relevant short exact sequence sitting inside the LES around $H_{n-1}(A)$ is
+      $$ 0 \to \operatorname{coker}\!\big(H_n(X)\to H_n(X,A)\big) \xrightarrow{\ \partial\ } H_{n-1}(A) \to \ker\!\big(H_{n-1}(A)\to H_{n-1}(X)\big) \to 0, $$
+      equivalently $0 \to \operatorname{im}\partial \to H_{n-1}(A) \to \operatorname{im}(H_{n-1}(A)\to H_{n-1}(X)) \to 0$ with $\operatorname{im}\partial = \ker(H_{n-1}(A)\to H_{n-1}(X))$ (exactness at $H_{n-1}(A)$). The left sub $\operatorname{im}\partial \cong \operatorname{coker}(H_n(X)\to H_n(X,A))$ is $\partial$ of the relative classes that came from nowhere in <code>X</code>; the right quotient is the part of $H_{n-1}(A)$ that survives into <code>X</code>. This sequence <strong>splits iff its class in $\mathrm{Ext}^1$ is zero</strong>. <strong>The obstruction to upgrading the one-way ⇒ to a splitting is an $\mathrm{Ext}^1$ extension class</strong> — the same moral visible in the Universal Coefficient and Künneth theorems. Künneth: $0 \to \bigoplus H_i\otimes H_j \to H_n(X\times Y) \to \bigoplus \mathrm{Tor}(H_i,H_j) \to 0$ splits <strong>unnaturally</strong>; the <em>non-naturality of the splitting</em> is the honest statement — the SES is natural, its splitting is not.</li>
+    <li><strong>Mayer–Vietoris</strong> is the same ∂ for $0 \to C_\bullet(A\cap B) \to C_\bullet(A)\oplus C_\bullet(B) \to C_\bullet(A+B) \to 0$; its connecting map $H_n(X) \to H_{n-1}(A\cap B)$ is natural for maps of excisive triads, and is iso exactly where its two adjacent MV maps are zero (sufficiently, where the flanking terms vanish). For $X = S^1$ with <code>A, B</code> two overlapping arcs (each contractible), the reduced $H_1(S^1) \cong H_0(A\cap B)$ part is the degree where ∂ is the iso; in degrees where the arc homologies don't vanish ∂ is zero. The vanishing/non-vanishing of the inclusion maps $H_*(A\cap B) \to H_*(A)\oplus H_*(B)$ controls each.</li>
+  </ul>
+
+  <div class="callout law">
+    <span class="label">Net claim</span>
+    <p>∂ is a natural transformation of covariant functors that is <em>generically</em> not iso; it is iso precisely on the degrees where its two adjacent maps vanish (sufficiently, where its neighbouring <code>X</code>-homologies vanish); and the obstruction to its surrounding sequence splitting naturally is an $\mathrm{Ext}^1$/$\mathrm{Tor}$ class. Calling ∂ "a natural iso" anywhere except those pinched degrees is the over-claim to avoid.</p>
+  </div>
+
+  <h3>9. One honest worked element-chase (Arnold's tax)</h3>
+
+  <p>Take <code>f : (X,A) → (Y,B)</code> and verify (N): $\partial f_* = (f|_A)_* \partial$ on a class $[z] \in H_n(X,A)$.</p>
+
+  <ol>
+    <li>$z \in C_n(X)$ is a <em>relative</em> cycle: $\partial_n z \in C_{n-1}(A)$ (its boundary lands in <code>A</code>). Its class $[z] \in H_n(X,A)$.</li>
+    <li><strong>Definition of ∂:</strong> lift the relative cycle to $z \in C_n(X)$, take the genuine boundary $\partial_n z \in C_{n-1}(A)$; set $\partial[z] = [\partial_n z] \in H_{n-1}(A)$. <em>(Choice: the lift $z$ of $j(z)$. Two lifts differ by $C_n(A)$, whose boundary is a boundary in <code>A</code>, so $[\partial_n z]$ is well-defined — the discharge of §3.)</em></li>
+    <li><strong>Left side $\partial f_*[z]$:</strong> $f_*[z] = [f_\# z]$ with $f_\# z$ a relative cycle for <code>(Y,B)</code> (since $\partial f_\# z = f_\# \partial z$ and $\partial z \in C_{n-1}(A) \Rightarrow f_\# \partial z \in C_{n-1}(B)$). Apply ∂: $\partial[f_\# z] = [\partial(f_\# z)] = [f_\#(\partial z)] \in H_{n-1}(B)$.</li>
+    <li><strong>Right side $(f|_A)_* \partial[z]$:</strong> $\partial[z] = [\partial z]$ with $\partial z \in C_{n-1}(A)$; apply $(f|_A)_* = f_\#|_A$: $(f|_A)_*[\partial z] = [f_\#(\partial z)] \in H_{n-1}(B)$.</li>
+    <li><strong>Equal</strong>, because ∂ (the chain boundary) is a <em>natural</em> transformation of chain complexes — $f_\# \partial = \partial f_\#$ is the defining identity of a chain map, and $f_\#$ restricted to chains supported in <code>A</code> is exactly $(f|_A)_\#$. Both sides are $[f_\#(\partial z)]$. ∎</li>
+  </ol>
+
+  <p>The chase reduces (N) to the single algebraic fact "$f_\#$ is a chain map" — <strong>the two facts used are (a) $f_\# \partial = \partial f_\#$ and (b) $f_\#$ carries $C_\bullet(A) \to C_\bullet(B)$, i.e. equals $(f|_A)_\#$ there</strong>. That is exactly the chain-level naturality §2 lifted to homology without ever picking <code>z</code>. The element-level and abstract proofs are the same theorem at two resolutions.</p>
+
+  <h2>(iii) The Haskell — Snake Lemma over 𝔽₂, with the naturality QuickCheck law</h2>
+
+  <p>The consolidated module (the <code>Connecting</code> module in the task below) does three things at three altitudes:</p>
+
+  <ol>
+    <li><strong>A computable abelian category, <code>Vect_𝔽₂</code></strong> — vectors are sorted index-sets, addition is XOR (symmetric difference), linear maps act per-basis, and image/membership are 𝔽₂ Gaussian elimination. This makes homology <em>computable</em> and equality <em>decidable</em>.</li>
+    <li><strong>The Snake connecting map <code>connect</code> by the literal zig-zag</strong> — <code>liftAlong</code> the epi (a <em>greedy back-substitution heuristic</em>, not a general solver — see below), <code>applyLin g</code>, <code>preimageMono</code> the mono, class taken <code>mod im f</code>. The <strong>naturality law is a QuickCheck property</strong> <code>naturality</code>, and it is compared <strong>in the quotient <code>coker f</code></strong> (<code>classEqCoker</code>), <em>never</em> on raw representatives — because ∂ is only defined up to <code>im f</code>, so on-the-nose <code>Vec</code> equality would falsely fail.</li>
+    <li><strong>The <code>forall</code>-typed shape <code>Delta</code>/<code>Connecting</code></strong> — the parametric component that models ∂ as a natural transformation, plus a <code>Cont</code>/Codensity rendering of "choose a lift, do the linear work, prove independence of the choice."</li>
+  </ol>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong><code>liftAlong</code> is a heuristic, not a solver (disclosure).</strong> <code>liftAlong</code> is a <strong>greedy single-target back-substitution</strong> over $\mathbb{F}_2$: it walks the lowest uncovered target index, picks the <em>first</em> basis vector that hits it, and never backtracks. It is <strong>correct when the lowest-index pivots suffice</strong> (which they do for the small diagrams used here, and for <code>preimageMono</code> whenever the target lies in $\operatorname{im}(i')$ — there the mono hypothesis makes the preimage <em>unique if found</em>). It is <strong>not</strong> a general $\mathbb{F}_2$ linear solver: for an arbitrary <code>Lin</code> it can fail to find a preimage that exists. It is invoked only on $c \in \operatorname{im} p$ (here $c \in \ker h \subseteq \operatorname{im} p$), so the pedagogy is sound; do not read it as a verified solver.</p>
+  </div>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong><code>prop_naturality</code> is a specification, not a runnable generator (disclosure).</strong> As written, <code>prop_naturality</code> quantifies over a <code>SnakeMor</code>, but the <code>Arbitrary</code> block is a <strong>skeleton</strong>: there is no <code>Arbitrary SnakeMor</code> instance, and — more importantly — <strong>nothing enforces that a generated <code>SnakeMor</code> is a genuine morphism of snake diagrams</strong> (the commuting squares $h_Y\circ\varphi_C = \varphi_C'\circ h_X$, etc.). Without that constraint, <code>indKerH</code> need not land in $\ker h_Y$ and the law is vacuous. So <code>prop_naturality</code> records the <em>intended</em> property; to actually run it you must either supply an <code>Arbitrary SnakeMor</code> that generates only valid commuting morphisms, or guard a <code>validSnakeMor</code> precondition with QuickCheck's <code>==&gt;</code>. The <code>naturality :: SnakeMor -&gt; Vec -&gt; Bool</code> predicate <em>is</em> executable on a hand-built valid <code>SnakeMor</code>; the auto-generated <code>Property</code> is the part left as a skeleton.</p>
+  </div>
+
+  <div class="callout law">
+    <span class="label">What the forall actually buys, and what it does NOT (House Rules 3 &amp; 4)</span>
+    <p>The free theorem for <code>forall x. PairLike x =&gt; Hₙ(Rel x) → Hₙ₋₁(Sub x)</code> (equivalently <code>fmap f . d == d . fmap f</code>) is <strong>exactly the naturality square (N) — and nothing more</strong>. Constraining to <code>PairLike</code>/<code>AbelianGroup</code>-homomorphisms restricts the quantifier to <strong>structure-preserving maps of pairs</strong> (House Rule 4: the free theorem ranges over <code>C</code>-homomorphisms only, matching <code>Pair</code>-morphisms). It does <strong>NOT</strong> give you:</p>
+    <ul>
+      <li><strong>well-definedness</strong> of ∂ on classes (the cokernel-cancellation of §3 — a property of the abelian-category laws; the <code>forall</code> will happily type a lift-dependent garbage class);</li>
+      <li><strong>exactness</strong> $\ker \partial = \operatorname{im}(\dots)$, $\operatorname{im} \partial = \ker(\dots)$ (six chase/induction statements, a real homological computation);</li>
+      <li><strong>additivity</strong> ($\partial[c+c'] = \partial[c] + \partial[c']$) — <code>forall x. f x -&gt; g x</code> no more forces linearity than <code>forall f. Functor f =&gt; (a-&gt;f a)-&gt;(s-&gt;f s)</code> forced the <em>lens laws</em> in 0007;</li>
+      <li>the <strong>δ-functor uniqueness / universal property</strong> (Grothendieck — a separate uniqueness theorem).</li>
+    </ul>
+    <p>This is the <em>same discipline</em> as Lesson 0007: <strong>the <code>forall</code> hands you the square for free; it never hands you the laws.</strong></p>
+  </div>
+
+  <h2>(iv) Software-engineering case study: the "delta-accounting" pipeline</h2>
+
+  <p>A service maintains a materialized derived dataset from a primary dataset <code>X</code>, with an <strong>audit sub-ledger</strong> <code>A ⊆ X</code> — the subset of records under regulatory hold. Map the analogy:</p>
+
+  <table>
+    <thead><tr><th>topology</th><th>system</th></tr></thead>
+    <tbody>
+      <tr><td><code>X</code></td><td>full record set</td></tr>
+      <tr><td><code>A</code></td><td>the held subset</td></tr>
+      <tr><td>$H_n(X,A)$</td><td>net change attributable to <strong>non-held</strong> records (the relative invariant)</td></tr>
+      <tr><td>$H_{n-1}(A)$</td><td>boundary <strong>obligations</strong> the held set must absorb (carried-over balance)</td></tr>
+      <tr><td>$\partial$</td><td>the <strong>reconciliation</strong> map: a relative delta is "closed mod A" yet still has a real boundary living in <code>A</code></td></tr>
+      <tr><td><code>f : (X,A) → (Y,B)</code></td><td>a <strong>migration / tenant-merge / period-roll</strong>, with <code>f(A) ⊆ B</code> = "a held record stays held after migration"</td></tr>
+    </tbody>
+  </table>
+
+  <p>$f_*$ = apply the migration to relative deltas; $(f|_A)_*$ = apply it to the held ledger alone. The load-bearing invariant is <strong>(N)</strong>:</p>
+
+<pre><code>∂₍ᵧ,ᵦ₎ ∘ f∗  =  (f|ₐ)∗ ∘ ∂₍ₓ,ₐ₎
+<span class="tok-c">"reconcile-after-migrate  =  migrate-the-reconciliation"</span></code></pre>
+
+  <p>It is load-bearing because production runs <strong>both</strong> paths: the nightly <strong>batch</strong> job migrates-then-reconciles (<code>convert-then-compute</code>); the <strong>streaming</strong> path reconciles-then-migrates-only-the-ledger (<code>compute-then-convert</code>) to avoid recomputing the whole derived set. Naturality is the theorem that lets the cheap streaming path <em>exist and provably agree</em> with batch.</p>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge</span>
+    <p><strong>The bug a violation produces.</strong> Suppose an engineer adds a special-cased "held-record fast path" so that $f_\#$ on chains supported in <code>A</code> quietly differs from $(f|_A)_\#$ (different ID normalization). The element-chase of §9 breaks at exactly step 5; the square no longer commutes. <strong>It passes every unit test</strong> — $\partial$, $f_*$, $(f|_A)_*$ are each correct in isolation; functoriality $(f\circ g)_* = f_* \circ g_*$ holds; no single object's state is wrong. It fails <strong>only in integration</strong>: batch and streaming <strong>disagree on the held ledger's carried balance</strong>, but only for records that are both under hold <em>and</em> went through the special-cased path. The drift is silent, small, and <strong>path-dependent</strong> — replaying the same events through batch vs. streaming yields different ledgers, surfacing days later as a broken exactness / consecutive-connecting-map check that looks like data corruption with no corrupting write. <strong>This is the signature of a broken naturality square: a commuting-diagram bug, not a value bug.</strong></p>
+    <p><strong>The refactor naturality licenses.</strong> Because (N) commutes, you may replace the from-scratch $\partial_{(Y,B)} \circ f_*$ (which forces recomputing the entire relative invariant post-migration) with $(f|_A)_* \circ \partial_{(X,A)}$ — reconcile once on the small <code>A</code>, migrate only the ledger ($|A| \ll |X|$). Naturality proves this <strong>observably identical</strong>, not "close enough." With functoriality it also licenses <strong>hoisting</strong> a batch of migrations: $\partial \circ (g\circ f)_* = (g|_B \circ f|_A)_* \circ \partial$, folding all reconciliations to one boundary computation.</p>
+    <p><strong>Encoding the audit trail in the type.</strong> With <code>{-# LANGUAGE RankNTypes, ScopedTypeVariables #-}</code>, give reconcile the parametric shape <code>type Reconcile = forall x. Pair x -&gt; Ledger x</code>. The free theorem <em>is</em> <code>reconcile . migrate h = migrateL h . reconcile</code> — the two production paths, asserted equal as a property test. <strong>But the honest caveat (House Rules):</strong> the unconstrained <code>forall x</code> gives the square for <em>all</em> <code>h</code>; it does <strong>not</strong> prove the consecutive-connecting-map vanishing, functoriality of <code>migrate</code>, uniqueness, or additivity. If you constrain <code>forall x. Group x =&gt; Pair x -&gt; Ledger x</code>, the free theorem is quantified <strong>only over group homomorphisms <code>h</code></strong> — which is the type you actually want, because real migrations must preserve sums of obligations. <em>Say so in the type; don't claim the unconstrained square covers it.</em></p>
+    <p><strong>A second domain, in brief — incremental compilation.</strong> <code>X</code> = a module's full AST, <code>A</code> = its exported interface. $H_n(X,A)$ = "internal changes mod the public interface"; $H_{n-1}(A)$ = "interface-level re-typecheck obligations on downstream"; $\partial$ = boundary of an internal edit at the interface (an edit closed mod the interface can still change an inline-exposed type). A refactor/rename <code>f</code> has <code>f(A) ⊆ B</code> (public symbols stay public). Naturality $\partial\circ f_* = (f|_A)_*\circ\partial$ says <em>recompute-downstream-after-refactor = refactor-the-downstream-obligations</em> — exactly what lets an incremental compiler push only interface deltas. A violation is the classic <strong>stale incremental build that a clean build fixes</strong>: passes every per-module test, fails only cross-module.</p>
+  </div>
+
+  <h2>(v) The cross-field web</h2>
+
+  <p>One arrow, six faces — all the <em>same</em> ∂:</p>
+
+  <ul>
+    <li><strong>Topology:</strong> boundary of a relative cycle, the rung of the LES of a pair (§1–2); <strong>Mayer–Vietoris</strong> and the <strong>LES of a triple</strong> are the same ∂ for different SESs (§8).</li>
+    <li><strong>Homological algebra:</strong> the <strong>Snake Lemma</strong> δ (§3); the connecting map of <strong>Tor/Ext</strong> (§5); the <strong>universal δ-functor</strong> that makes it canonical.</li>
+    <li><strong>Category theory:</strong> a natural transformation of covariant functors <code>Pair → Ab</code> (§1); the <strong>third edge of a distinguished triangle</strong> in a triangulated category, with the octahedral axiom as compatibility (§6); the <strong>initial-δ-functor <code>fold</code></strong> (§5).</li>
+    <li><strong>Differential geometry:</strong> transpose of the <strong>exterior derivative <code>d</code></strong> under the Stokes pairing; $\delta$ adjoint to ∂ via de Rham's perfect pairing (§7).</li>
+    <li><strong>Functional programming:</strong> a <strong>free theorem</strong> (the naturality square, §iii); the lift-push-descend zig-zag as <strong>Cont/Codensity</strong>; the LES as a <code>cata</code> out of the initial δ-functor.</li>
+    <li><strong>Software engineering:</strong> the <strong>commute-or-corrupt</strong> invariant of any incremental/from-scratch dual pipeline (§iv).</li>
+  </ul>
+
+  <p>The unifying slogan, carried straight from Lessons 0005 and 0007: <em>a uniformly-defined arrow is a natural transformation; its naturality square is free; its laws, exactness, well-definedness, and uniqueness are earned by hand.</em></p>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">In the variance audit (§1), the connecting homomorphism $\partial : H_n(-,-) \Rightarrow H_{n-1}\circ U$ is a natural transformation of:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">contravariant functors, because ∂ flips the arrow direction</button></li>
+      <li><button class="quiz-option">one covariant and one contravariant functor (a "mixed" transformation)</button></li>
+      <li><button class="quiz-option">two covariant functors <code>Pair → Ab</code>; no flip — the square is the covariant one</button></li>
+      <li><button class="quiz-option">functors that are only well-defined after passing to cohomology</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right. Hₙ(−,−), U, and Hₙ₋₁ are all covariant, so the composite target is covariant; ∂ is an NT of covariant functors with no contravariant flip. The flip appears only in the cohomology dual δ of §7, which raises degree."
+      data-wrong="No. Hₙ(−,−), U, and Hₙ₋₁ are each covariant, so the target Hₙ₋₁∘U is covariant and (N) is the covariant square — no arrow-flip. The flip only shows up in the cohomology dual δ of §7."></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">In the Snake-Lemma construction of δ (§3), the two "choices" (lifting along the epi <code>b</code>) cancel because:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">the lift is actually unique, so there was never any ambiguity</button></li>
+      <li><button class="quiz-option">changing the lift by <code>a(α₀)</code> changes <code>α'</code> by <code>f(α₀)</code>, which is killed in <code>coker f</code></button></li>
+      <li><button class="quiz-option">the maps <code>g</code> and <code>h</code> happen to be isomorphisms</button></li>
+      <li><button class="quiz-option">the parametric <code>forall</code> type rules out any lift-dependent answer</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Exactly. The only freedom is β ↦ β + a(α₀); the left square gives g(aα₀) = a'(fα₀), so α' shifts by f(α₀), and the quotient by im f is engineered to absorb precisely that. This well-definedness is a separate theorem, not a free gift of the type."
+      data-wrong="No — the lift is genuinely non-unique (β is defined only up to ker b = im a). The cancellation is that changing β by a(α₀) shifts α' by f(α₀), which vanishes in coker f. That well-definedness is its own theorem; the forall type does NOT supply it."></div>
+  </div>
+
+  <div class="quiz" data-answer="3">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">The Haskell naturality property compares $\delta_Y\circ(\varphi_C)_*$ against $(\varphi_A)_*\circ\delta_X$ <strong>in the quotient <code>coker f_Y</code></strong> (via <code>classEqCoker</code>) rather than with on-the-nose <code>Vec</code> equality. Why?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">because <code>Vec</code> has no <code>Eq</code> instance to compare with</button></li>
+      <li><button class="quiz-option">to make QuickCheck run faster on large vectors</button></li>
+      <li><button class="quiz-option">because XOR addition is not associative, so <code>==</code> is unreliable</button></li>
+      <li><button class="quiz-option">∂ is only defined up to <code>im f</code>, so raw <code>==</code> would falsely fail on a valid diagram</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right. connect returns a representative; δ is well-defined only as a class mod im f. Two correct runs can return different reps that agree in coker f, so equality must be tested in the quotient — on-the-nose Vec equality would falsely reject a valid square."
+      data-wrong="No. The point is that ∂/δ is defined only up to im f: connect returns a representative, and two correct computations may return different reps that are equal as classes in coker f. Raw == would falsely fail a valid diagram, so the check is done in the quotient."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 15 minutes · run the Snake-Lemma module and check (N) in the quotient</span>
+    <p>Build a small valid <code>Snake</code> diagram and a valid <code>SnakeMor</code> by hand, then watch the <code>naturality</code> predicate hold <em>as classes in <code>coker f</code></em>. The complete <code>Connecting</code> module follows. No local GHC on this box — paste into <a href="https://play.haskell.org/">play.haskell.org</a> and Run. (Reasoning-verified, not yet compiler-checked.) You will need the <code>QuickCheck</code> package available in the playground's <code>base</code>+ set.</p>
+<pre><code><span class="tok-o">{-# LANGUAGE ScopedTypeVariables #-}</span>
+<span class="tok-o">{-# LANGUAGE RankNTypes          #-}</span>
+<span class="tok-o">{-# LANGUAGE KindSignatures      #-}</span>
+<span class="tok-o">{-# LANGUAGE DeriveFunctor       #-}</span>
+<span class="tok-o">{-# LANGUAGE FlexibleInstances   #-}</span>
+<span class="tok-o">{-# LANGUAGE TypeFamilies        #-}</span>
+
+<span class="tok-c">-- The connecting homomorphism / Snake Lemma, three altitudes in one module:</span>
+<span class="tok-c">--   PART A. a COMPUTABLE abelian category Vect_F2 + the zig-zag connecting</span>
+<span class="tok-c">--           map, with naturality as a QuickCheck law checked IN coker f.</span>
+<span class="tok-c">--   PART B. the forall-typed SHAPE of delta: the `forall` encodes (N), no more.</span>
+<span class="tok-c">--   PART C. the Cont/Codensity rendering of "lift, push, descend".</span>
+<span class="tok-c">-- No compiler on this box; types reasoned by hand, run path is play.haskell.org.</span>
+
+<span class="tok-k">module</span> <span class="tok-t">Connecting</span> <span class="tok-k">where</span>
+
+<span class="tok-k">import</span>           <span class="tok-t">Data.List</span>       (sort, nub, foldl', (\\))
+<span class="tok-k">import</span> <span class="tok-k">qualified</span> <span class="tok-t">Data.Map.Strict</span> <span class="tok-k">as</span> <span class="tok-t">M</span>
+<span class="tok-k">import</span>           <span class="tok-t">Data.Maybe</span>      (fromMaybe)
+<span class="tok-k">import</span>           <span class="tok-t">Test.QuickCheck</span>
+
+<span class="tok-c">-- ========================================================================</span>
+<span class="tok-c">-- PART A.  Vect_F2 : the abelian category we strip topology down to.</span>
+<span class="tok-c">-- ========================================================================</span>
+
+<span class="tok-c">-- A vector over F2 = the SET of basis indices with coefficient 1, kept</span>
+<span class="tok-c">-- sorted and duplicate-free as canonical form.</span>
+<span class="tok-k">newtype</span> <span class="tok-t">Vec</span> <span class="tok-o">=</span> <span class="tok-t">Vec</span> { unVec <span class="tok-o">::</span> [<span class="tok-t">Int</span>] } <span class="tok-k">deriving</span> (<span class="tok-t">Eq</span>, <span class="tok-t">Ord</span>, <span class="tok-t">Show</span>)
+
+mkVec <span class="tok-o">::</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span>
+mkVec <span class="tok-o">=</span> <span class="tok-t">Vec</span> <span class="tok-o">.</span> sort <span class="tok-o">.</span> nub
+
+zeroV <span class="tok-o">::</span> <span class="tok-t">Vec</span>
+zeroV <span class="tok-o">=</span> <span class="tok-t">Vec</span> []
+
+<span class="tok-c">-- Addition in F2 = symmetric difference (XOR). Its own inverse, so (.+.)</span>
+<span class="tok-c">-- is subtraction too. (Additivity of applyLin RELIES on this; the `forall`</span>
+<span class="tok-c">-- of Part B does NOT extract additivity for free — claim L1.)</span>
+(<span class="tok-o">.+.</span>) <span class="tok-o">::</span> <span class="tok-t">Vec</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span>
+<span class="tok-t">Vec</span> xs <span class="tok-o">.+.</span> <span class="tok-t">Vec</span> ys <span class="tok-o">=</span> <span class="tok-t">Vec</span> (sort ((xs <span class="tok-o">\\</span> ys) <span class="tok-o">++</span> (ys <span class="tok-o">\\</span> xs)))
+
+<span class="tok-c">-- A linear map A -&gt; B recorded by its action on each domain basis index.</span>
+<span class="tok-k">data</span> <span class="tok-t">Lin</span> <span class="tok-o">=</span> <span class="tok-t">Lin</span>
+  { dom     <span class="tok-o">::</span> [<span class="tok-t">Int</span>]
+  , onBasis <span class="tok-o">::</span> <span class="tok-t">M.Map</span> <span class="tok-t">Int</span> <span class="tok-t">Vec</span>
+  }
+
+applyLin <span class="tok-o">::</span> <span class="tok-t">Lin</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span>
+applyLin (<span class="tok-t">Lin</span> _ f) (<span class="tok-t">Vec</span> xs) <span class="tok-o">=</span>
+  foldl' (<span class="tok-o">.+.</span>) zeroV [ fromMaybe zeroV (<span class="tok-t">M.lookup</span> i f) <span class="tok-o">|</span> i <span class="tok-o">&lt;-</span> xs ]
+
+idLin <span class="tok-o">::</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Lin</span>
+idLin bs <span class="tok-o">=</span> <span class="tok-t">Lin</span> bs (<span class="tok-t">M.fromList</span> [ (i, mkVec [i]) <span class="tok-o">|</span> i <span class="tok-o">&lt;-</span> bs ])
+
+compLin <span class="tok-o">::</span> <span class="tok-t">Lin</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Lin</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Lin</span>            <span class="tok-c">-- compLin g f = g . f  (f then g)</span>
+compLin g f <span class="tok-o">=</span> <span class="tok-t">Lin</span> (dom f)
+  (<span class="tok-t">M.fromList</span> [ (i, applyLin g (applyLin f (mkVec [i]))) <span class="tok-o">|</span> i <span class="tok-o">&lt;-</span> dom f ])
+
+<span class="tok-c">-- F2 Gaussian elimination: row-echelon spanning set, and span-membership.</span>
+reduceBasis <span class="tok-o">::</span> [<span class="tok-t">Vec</span>] <span class="tok-o">-&gt;</span> [<span class="tok-t">Vec</span>]
+reduceBasis <span class="tok-o">=</span> foldl' ins []
+  <span class="tok-k">where</span>
+    ins basis v <span class="tok-o">=</span>
+      <span class="tok-k">let</span> v' <span class="tok-o">=</span> foldl' reduceBy v basis
+      <span class="tok-k">in</span> <span class="tok-k">if</span> v' <span class="tok-o">==</span> zeroV <span class="tok-k">then</span> basis <span class="tok-k">else</span> basis <span class="tok-o">++</span> [v']
+    reduceBy w b <span class="tok-o">=</span> <span class="tok-k">case</span> unVec b <span class="tok-k">of</span>
+      (p<span class="tok-o">:</span>_) <span class="tok-o">|</span> p <span class="tok-o">`elem`</span> unVec w <span class="tok-o">-&gt;</span> w <span class="tok-o">.+.</span> b
+      _                        <span class="tok-o">-&gt;</span> w
+
+inSpan <span class="tok-o">::</span> [<span class="tok-t">Vec</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+inSpan vs v <span class="tok-o">=</span> foldl' reduceBy v (reduceBasis vs) <span class="tok-o">==</span> zeroV
+  <span class="tok-k">where</span> reduceBy w b <span class="tok-o">=</span> <span class="tok-k">case</span> unVec b <span class="tok-k">of</span>
+          (p<span class="tok-o">:</span>_) <span class="tok-o">|</span> p <span class="tok-o">`elem`</span> unVec w <span class="tok-o">-&gt;</span> w <span class="tok-o">.+.</span> b
+          _                        <span class="tok-o">-&gt;</span> w
+
+imageOf <span class="tok-o">::</span> <span class="tok-t">Lin</span> <span class="tok-o">-&gt;</span> [<span class="tok-t">Vec</span>]
+imageOf (<span class="tok-t">Lin</span> bs f) <span class="tok-o">=</span> reduceBasis [ fromMaybe zeroV (<span class="tok-t">M.lookup</span> i f) <span class="tok-o">|</span> i <span class="tok-o">&lt;-</span> bs ]
+
+<span class="tok-c">-- ------------------------------------------------------------------------</span>
+<span class="tok-c">-- The Snake diagram : two exact rows, three verticals.</span>
+<span class="tok-c">--        A -i-&gt; B -p-&gt; C -&gt; 0        top    (i mono, im i = ker p, p epi)</span>
+<span class="tok-c">--   0 -&gt; A'-i'-&gt;B'-p'-&gt;C'            bottom (i' mono, im i' = ker p')</span>
+<span class="tok-c">-- delta : ker h -&gt; coker f  is the rung; (f,g,h) is the map of exact rows.</span>
+<span class="tok-c">-- ------------------------------------------------------------------------</span>
+
+<span class="tok-k">data</span> <span class="tok-t">Snake</span> <span class="tok-o">=</span> <span class="tok-t">Snake</span>
+  { i_, p_   <span class="tok-o">::</span> <span class="tok-t">Lin</span>     <span class="tok-c">-- top    A -i-&gt; B -p-&gt; C</span>
+  , i'_, p'_ <span class="tok-o">::</span> <span class="tok-t">Lin</span>     <span class="tok-c">-- bottom A'-i'-&gt;B'-p'-&gt;C'</span>
+  , f_, g_, h_ <span class="tok-o">::</span> <span class="tok-t">Lin</span>   <span class="tok-c">-- verticals f:A-&gt;A', g:B-&gt;B', h:C-&gt;C'</span>
+  , basisA, basisB, basisC, basisA', basisB', basisC' <span class="tok-o">::</span> [<span class="tok-t">Int</span>]
+  }
+
+<span class="tok-c">-- Classes in coker f : [x] == [y]  iff  x .+. y in im f.</span>
+classEqCoker <span class="tok-o">::</span> <span class="tok-t">Snake</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+classEqCoker sn x y <span class="tok-o">=</span> inSpan (imageOf (f_ sn)) (x <span class="tok-o">.+.</span> y)
+
+<span class="tok-c">-- ------------------------------------------------------------------------</span>
+<span class="tok-c">-- THE CONNECTING HOMOMORPHISM, by the literal zig-zag chase.</span>
+<span class="tok-c">--   delta c = [ (i')^-1 ( g ( p^-1 c ) ) ]   in coker f.</span>
+<span class="tok-c">--   (1) lift   : choose b with p b = c        (p epi  =&gt; exists; NON-unique)</span>
+<span class="tok-c">--   (2) push   : g b in B'                     (then p'(g b)=h(p b)=h c=0)</span>
+<span class="tok-c">--   (3) descend: unique a' with i' a' = g b    (i' mono =&gt; unique)</span>
+<span class="tok-c">-- Independence of the lift in (1) is THE THEOREM (claim S2), NOT the type.</span>
+<span class="tok-c">-- ------------------------------------------------------------------------</span>
+
+<span class="tok-c">-- (1) SOME preimage of c under p, by GREEDY back-substitution over F2.</span>
+<span class="tok-c">-- HEURISTIC, NOT a solver: walks the lowest uncovered target index, picks</span>
+<span class="tok-c">-- the FIRST basis vector that hits it, never backtracks. Correct when the</span>
+<span class="tok-c">-- lowest-index pivots suffice (true for the small diagrams here, and for</span>
+<span class="tok-c">-- preimageMono when y in im i' where the mono makes the preimage unique IF</span>
+<span class="tok-c">-- found). Only ever called on c in im p (here c in ker h ⊆ im p).</span>
+liftAlong <span class="tok-o">::</span> <span class="tok-t">Lin</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span>
+liftAlong p c <span class="tok-o">=</span> go zeroV (unVec c)
+  <span class="tok-k">where</span>
+    go acc [] <span class="tok-o">=</span> acc
+    go acc (target<span class="tok-o">:</span>_) <span class="tok-o">=</span>
+      <span class="tok-k">case</span> [ j <span class="tok-o">|</span> j <span class="tok-o">&lt;-</span> dom p, target <span class="tok-o">`elem`</span> unVec (applyLin p (mkVec [j])) ] <span class="tok-k">of</span>
+        (j<span class="tok-o">:</span>_) <span class="tok-o">-&gt;</span> <span class="tok-k">let</span> acc'     <span class="tok-o">=</span> acc <span class="tok-o">.+.</span> mkVec [j]
+                     residual <span class="tok-o">=</span> applyLin p acc' <span class="tok-o">.+.</span> c
+                 <span class="tok-k">in</span> go acc' (unVec residual)
+        []    <span class="tok-o">-&gt;</span> acc   <span class="tok-c">-- unreachable when c in im p (c in ker h ⊆ im p)</span>
+
+<span class="tok-c">-- (3) the a' with i' a' = y, when y in im i'. Same GREEDY heuristic; the</span>
+<span class="tok-c">-- mono hypothesis makes the answer UNIQUE if the heuristic finds it.</span>
+preimageMono <span class="tok-o">::</span> <span class="tok-t">Lin</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span>
+preimageMono <span class="tok-o">=</span> liftAlong
+
+connect <span class="tok-o">::</span> <span class="tok-t">Snake</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span>        <span class="tok-c">-- delta : ker h -&gt; coker f  (a rep)</span>
+connect sn c <span class="tok-o">=</span>
+  <span class="tok-k">let</span> b  <span class="tok-o">=</span> liftAlong   (p_  sn) c       <span class="tok-c">-- (1) lift c along p</span>
+      gb <span class="tok-o">=</span> applyLin     (g_  sn) b       <span class="tok-c">-- (2) push down by g</span>
+      a' <span class="tok-o">=</span> preimageMono (i'_ sn) gb      <span class="tok-c">-- (3) descend along i' (mono)</span>
+  <span class="tok-k">in</span>  a'                                  <span class="tok-c">-- class taken mod im f</span>
+
+<span class="tok-c">-- ------------------------------------------------------------------------</span>
+<span class="tok-c">-- A MORPHISM of snake diagrams induces maps on ker h / coker f (push</span>
+<span class="tok-c">-- forward, COVARIANT). Naturality of delta is the square below.</span>
+<span class="tok-c">-- ------------------------------------------------------------------------</span>
+
+<span class="tok-k">data</span> <span class="tok-t">SnakeMor</span> <span class="tok-o">=</span> <span class="tok-t">SnakeMor</span>
+  { phiA <span class="tok-o">::</span> <span class="tok-t">Lin</span>, phiB <span class="tok-o">::</span> <span class="tok-t">Lin</span>, phiC <span class="tok-o">::</span> <span class="tok-t">Lin</span>
+  , srcD <span class="tok-o">::</span> <span class="tok-t">Snake</span>, tgtD <span class="tok-o">::</span> <span class="tok-t">Snake</span> }
+
+indKerH <span class="tok-o">::</span> <span class="tok-t">SnakeMor</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span>
+indKerH m <span class="tok-o">=</span> applyLin (phiC m)      <span class="tok-c">-- ker h_X --(phi_C)--&gt; ker h_Y  (covariant)</span>
+
+indCokerF <span class="tok-o">::</span> <span class="tok-t">SnakeMor</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span>
+indCokerF m <span class="tok-o">=</span> applyLin (phiA m)    <span class="tok-c">-- coker f_X --(phi_A)--&gt; coker f_Y (covariant)</span>
+
+<span class="tok-c">-- A SnakeMor is a GENUINE morphism only when the phi's commute with every</span>
+<span class="tok-c">-- structure map of both diagrams. prop_naturality below is a SPECIFICATION</span>
+<span class="tok-c">-- quantified over such morphisms; the generator that would enforce this is</span>
+<span class="tok-c">-- left as a skeleton (see the Arbitrary section).</span>
+validSnakeMor <span class="tok-o">::</span> <span class="tok-t">SnakeMor</span> <span class="tok-o">-&gt;</span> [<span class="tok-t">Vec</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+validSnakeMor m probes <span class="tok-o">=</span> and
+  [ classEqCokerOn   <span class="tok-c">-- phi_A commutes with f : A -&gt; A' (left squares)</span>
+      [ applyLin (f_ (tgtD m)) (applyLin (phiA m) v)      <span class="tok-c">-- f_Y . phi_A</span>
+          <span class="tok-o">==</span> applyLin (phiA m) (applyLin (f_ (srcD m)) v) <span class="tok-c">-- phi_A . f_X</span>
+      <span class="tok-o">|</span> v <span class="tok-o">&lt;-</span> probes ]
+  , and [ applyLin (h_ (tgtD m)) (applyLin (phiC m) v)    <span class="tok-c">-- h_Y . phi_C</span>
+            <span class="tok-o">==</span> applyLin (phiC m) (applyLin (h_ (srcD m)) v) <span class="tok-c">-- phi_C . h_X</span>
+        <span class="tok-o">|</span> v <span class="tok-o">&lt;-</span> probes ]
+  ]
+  <span class="tok-k">where</span> classEqCokerOn <span class="tok-o">=</span> and
+
+<span class="tok-c">-- ------------------------------------------------------------------------</span>
+<span class="tok-c">-- THE NATURALITY LAW, as a commented equation AND a QuickCheck property.</span>
+<span class="tok-c">--   delta_Y . (phi_C)_*  ==  (phi_A)_* . delta_X       (in coker f_Y)</span>
+<span class="tok-c">--   ker h_X --delta_X--&gt; coker f_X</span>
+<span class="tok-c">--      |                     |</span>
+<span class="tok-c">--  (phi_C)_*               (phi_A)_*</span>
+<span class="tok-c">--      v                     v</span>
+<span class="tok-c">--   ker h_Y --delta_Y--&gt; coker f_Y</span>
+<span class="tok-c">-- CRUCIAL: equality is checked in the QUOTIENT coker f_Y (classEqCoker),</span>
+<span class="tok-c">-- not on raw reps — delta is defined only up to im f, so on-the-nose `==`</span>
+<span class="tok-c">-- would FALSELY fail on a valid diagram (claim S3).</span>
+<span class="tok-c">-- ------------------------------------------------------------------------</span>
+
+<span class="tok-c">-- `naturality` is EXECUTABLE on a HAND-BUILT, valid SnakeMor m and c in ker h.</span>
+naturality <span class="tok-o">::</span> <span class="tok-t">SnakeMor</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+naturality m c <span class="tok-o">=</span>
+  <span class="tok-k">let</span> dX  <span class="tok-o">=</span> connect (srcD m) c               <span class="tok-c">-- delta_X c            (rep)</span>
+      lhs <span class="tok-o">=</span> connect (tgtD m) (indKerH m c)   <span class="tok-c">-- delta_Y ((phi_C)_* c)</span>
+      rhs <span class="tok-o">=</span> indCokerF m dX                   <span class="tok-c">-- (phi_A)_* (delta_X c)</span>
+  <span class="tok-k">in</span>  classEqCoker (tgtD m) lhs rhs          <span class="tok-c">-- equal as CLASSES in coker f_Y</span>
+
+<span class="tok-c">-- SPECIFICATION, NOT A RUNNABLE GENERATOR (disclosed gap):</span>
+<span class="tok-c">--   * there is NO `Arbitrary SnakeMor` instance below, and</span>
+<span class="tok-c">--   * nothing here enforces the generated SnakeMor is a genuine MORPHISM</span>
+<span class="tok-c">--     of snake diagrams (squares h_Y . phi_C = phi_C . h_X etc.).</span>
+<span class="tok-c">-- Without that, indKerH need not land in ker h_Y and the law is vacuous.</span>
+<span class="tok-c">-- prop_naturality records the INTENDED property; `naturality` is the</span>
+<span class="tok-c">-- executable core. (Claim S3.)</span>
+prop_naturality <span class="tok-o">::</span> <span class="tok-t">SnakeMor</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Property</span>
+prop_naturality m <span class="tok-o">=</span>
+  forAll (kerHElement (srcD m)) <span class="tok-o">$</span> \c <span class="tok-o">-&gt;</span>
+    validSnakeMor m (map (mkVec <span class="tok-o">.</span> pure) (basisC (srcD m))) <span class="tok-o">==&gt;</span> naturality m c
+  <span class="tok-k">where</span>
+    kerHElement sn <span class="tok-o">=</span> (mkVec <span class="tok-o">&lt;$&gt;</span> sublistOf (basisC sn))
+                       <span class="tok-o">`suchThat`</span> (\c <span class="tok-o">-&gt;</span> applyLin (h_ sn) c <span class="tok-o">==</span> zeroV)
+
+<span class="tok-c">-- ========================================================================</span>
+<span class="tok-c">-- PART B.  delta as a NATURAL TRANSFORMATION : the forall-typed shape.</span>
+<span class="tok-c">-- ========================================================================</span>
+
+<span class="tok-c">-- A pair-functor interface: from a pair p read its whole/sub/rel parts.</span>
+<span class="tok-k">class</span> <span class="tok-t">PairLike</span> p <span class="tok-k">where</span>
+  <span class="tok-k">type</span> <span class="tok-t">Whole</span> p
+  <span class="tok-k">type</span> <span class="tok-t">Sub</span>   p
+  <span class="tok-k">type</span> <span class="tok-t">Rel</span>   p
+
+<span class="tok-c">-- Homology of degree n as an abstract abelian-group assignment (phantom n).</span>
+<span class="tok-k">newtype</span> <span class="tok-t">H</span> (n <span class="tok-o">::</span> <span class="tok-o">*</span>) g <span class="tok-o">=</span> <span class="tok-t">H</span> { unH <span class="tok-o">::</span> g }
+
+<span class="tok-c">-- type-level predecessor (degree drop by one); abstract tag.</span>
+<span class="tok-k">type</span> <span class="tok-k">family</span> <span class="tok-t">Pred</span> (n <span class="tok-o">::</span> <span class="tok-o">*</span>)
+
+<span class="tok-c">-- A MORPHISM OF PAIRS induces maps on whole/sub/rel homology: this record</span>
+<span class="tok-c">-- IS the chain-level naturality data lifted to homology.</span>
+<span class="tok-k">data</span> <span class="tok-t">PairMap</span> p q <span class="tok-o">=</span> <span class="tok-t">PairMap</span>
+  { onWhole <span class="tok-o">::</span> <span class="tok-k">forall</span> n<span class="tok-o">.</span> <span class="tok-t">H</span> n (<span class="tok-t">Whole</span> p) <span class="tok-o">-&gt;</span> <span class="tok-t">H</span> n (<span class="tok-t">Whole</span> q)
+  , onSub   <span class="tok-o">::</span> <span class="tok-k">forall</span> n<span class="tok-o">.</span> <span class="tok-t">H</span> n (<span class="tok-t">Sub</span>   p) <span class="tok-o">-&gt;</span> <span class="tok-t">H</span> n (<span class="tok-t">Sub</span>   q)
+  , onRel   <span class="tok-o">::</span> <span class="tok-k">forall</span> n<span class="tok-o">.</span> <span class="tok-t">H</span> n (<span class="tok-t">Rel</span>   p) <span class="tok-o">-&gt;</span> <span class="tok-t">H</span> n (<span class="tok-t">Rel</span>   q)
+  }
+
+<span class="tok-c">-- The connecting homomorphism, as a natural transformation:</span>
+<span class="tok-c">--   Hn(Rel p)  ==&gt;  H(n-1)(Sub p),  parametric in the pair p.</span>
+<span class="tok-c">-- Quantifying over p (through PairMap) FORCES the naturality square; it</span>
+<span class="tok-c">-- forces NOTHING ELSE (not exactness, well-definedness, or uniqueness).</span>
+<span class="tok-k">type</span> <span class="tok-t">Connecting</span> <span class="tok-o">=</span> <span class="tok-k">forall</span> p n<span class="tok-o">.</span> <span class="tok-t">PairLike</span> p <span class="tok-o">=&gt;</span> <span class="tok-t">H</span> n (<span class="tok-t">Rel</span> p) <span class="tok-o">-&gt;</span> <span class="tok-t">H</span> (<span class="tok-t">Pred</span> n) (<span class="tok-t">Sub</span> p)
+
+<span class="tok-c">-- A second, plainer rendering: delta between two covariant functors of the</span>
+<span class="tok-c">-- carrier x. Parametricity's free theorem for `forall x. hRel x -&gt; hSub x`</span>
+<span class="tok-c">-- is EXACTLY:   fmap f . d  ==  d . fmap f   — the naturality square (N).</span>
+<span class="tok-k">type</span> <span class="tok-t">Delta</span> hRel hSub <span class="tok-o">=</span> <span class="tok-k">forall</span> x<span class="tok-o">.</span> hRel x <span class="tok-o">-&gt;</span> hSub x
+
+naturality_square
+  <span class="tok-o">::</span> (<span class="tok-t">Functor</span> hRel, <span class="tok-t">Functor</span> hSub)
+  <span class="tok-o">=&gt;</span> <span class="tok-t">Delta</span> hRel hSub
+  <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> b)
+  <span class="tok-o">-&gt;</span> hRel a <span class="tok-o">-&gt;</span> hSub b
+naturality_square d f <span class="tok-o">=</span> fmap f <span class="tok-o">.</span> d      <span class="tok-c">-- == (d . fmap f) by the free theorem</span>
+
+<span class="tok-c">-- The constraint dictionary makes "forall s. AbelianCat s =&gt; ..." concrete:</span>
+<span class="tok-c">-- the free theorem then ranges over AbelianCat-HOMOMORPHISMS only (Rule 4).</span>
+<span class="tok-k">data</span> <span class="tok-t">AbelianCat</span> s <span class="tok-o">=</span> <span class="tok-t">AbelianCat</span>
+  { acZero   <span class="tok-o">::</span> s
+  , acAdd    <span class="tok-o">::</span> s <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> s
+  , acInSpan <span class="tok-o">::</span> [s] <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+  }
+
+vectF2 <span class="tok-o">::</span> <span class="tok-t">AbelianCat</span> <span class="tok-t">Vec</span>
+vectF2 <span class="tok-o">=</span> <span class="tok-t">AbelianCat</span> zeroV (<span class="tok-o">.+.</span>) inSpan
+
+<span class="tok-c">-- WHAT THE forall DOES NOT GIVE (each a SEPARATE theorem, never free):</span>
+<span class="tok-c">--   L1  additivity of applyLin / delta        (the F2 linear structure)</span>
+<span class="tok-c">--   S2  well-definedness of connect           (lift-independence; coker cancel)</span>
+<span class="tok-c">--   S4  exactness  ker delta = im(...) , im delta = ker(...)</span>
+<span class="tok-c">--   S5  delta-functor uniqueness (Grothendieck universal property)</span>
+<span class="tok-c">-- SAME boundary as Lesson 0007: the `forall` gives the square, not the laws.</span>
+
+<span class="tok-c">-- ========================================================================</span>
+<span class="tok-c">-- PART C.  Cont / Codensity : "choose a lift, run, prove choice-free".</span>
+<span class="tok-c">-- ========================================================================</span>
+
+<span class="tok-k">newtype</span> <span class="tok-t">Cont</span> r a <span class="tok-o">=</span> <span class="tok-t">Cont</span> { runCont <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> r } <span class="tok-k">deriving</span> <span class="tok-t">Functor</span>
+
+withLift <span class="tok-o">::</span> <span class="tok-t">Snake</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Cont</span> <span class="tok-t">Vec</span> <span class="tok-t">Vec</span>    <span class="tok-c">-- r = coker-rep, a = chosen lift b</span>
+withLift sn c <span class="tok-o">=</span> <span class="tok-t">Cont</span> <span class="tok-o">$</span> \k <span class="tok-o">-&gt;</span> k (liftAlong (p_ sn) c)
+
+connectCont <span class="tok-o">::</span> <span class="tok-t">Snake</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec</span>
+connectCont sn c <span class="tok-o">=</span>
+  runCont (withLift sn c) <span class="tok-o">$</span> \b <span class="tok-o">-&gt;</span>
+     preimageMono (i'_ sn) (applyLin (g_ sn) b)
+<span class="tok-c">-- connectCont == connect AS CLASSES in coker f (claim S6). The Cont answer-</span>
+<span class="tok-c">-- type being coker f is what encodes choice-independence (S2) at the type</span>
+<span class="tok-c">-- level; the delta-functor universal property is the Yoneda/Codensity arrow.</span>
+
+<span class="tok-c">-- ========================================================================</span>
+<span class="tok-c">-- Arbitrary (skeleton). Only `Arbitrary Vec` is provided; there is</span>
+<span class="tok-c">-- deliberately NO `Arbitrary SnakeMor` (a valid morphism needs the</span>
+<span class="tok-c">-- commuting-square constraints this skeleton does not synthesize). Hence</span>
+<span class="tok-c">-- prop_naturality is a SPECIFICATION (guarded by validSnakeMor ==&gt;),</span>
+<span class="tok-c">-- runnable only once you supply a valid-SnakeMor generator.</span>
+<span class="tok-c">-- ========================================================================</span>
+<span class="tok-k">instance</span> <span class="tok-t">Arbitrary</span> <span class="tok-t">Vec</span> <span class="tok-k">where</span>
+  arbitrary <span class="tok-o">=</span> mkVec <span class="tok-o">&lt;$&gt;</span> listOf (choose (<span class="tok-o">0</span>, <span class="tok-o">5</span>))
+  shrink (<span class="tok-t">Vec</span> xs) <span class="tok-o">=</span> mkVec <span class="tok-o">&lt;$&gt;</span> shrink xs</code></pre>
+    <p>Build one concrete identity <code>SnakeMor</code> (all <code>phi</code>s = <code>idLin</code>, <code>srcD = tgtD</code> a small split SES) and evaluate <code>naturality m c</code> on a few <code>c ∈ ker h</code> — it should hold by reflexivity in <code>coker f</code>. Then perturb a single off-pivot entry of <code>phiC</code> so the diagram no longer commutes and watch <code>validSnakeMor</code> flip to <code>False</code> (the precondition <code>==&gt;</code> that makes <code>prop_naturality</code> non-vacuous). <em>No local GHC on this box — paste into <a href="https://play.haskell.org/">play.haskell.org</a> and Run. (Reasoning-verified, not yet compiler-checked.)</em></p>
+  </div>
+
+  <h2>Problems</h2>
+  <p>Arnold's tax — the remaining problems from this room.</p>
+  <ol>
+    <li><strong>The two facts.</strong> Re-run the element-chase of §9 and isolate exactly the two algebraic facts it consumes: (a) $f_\# \partial = \partial f_\#$ (chain-map identity) and (b) $f_\#$ carries $C_\bullet(A) \to C_\bullet(B)$, i.e. equals $(f|_A)_\#$ there. Show that <em>removing either</em> breaks the square at step 5, and connect this to the "held-record fast path" bug of §iv (which sabotages exactly fact (b)).</li>
+    <li><strong>Where ∂ is iso.</strong> Using the exactness pins of §8, prove that $\partial : H_n(D^n, S^{n-1}) \cong \tilde H_{n-1}(S^{n-1})$ for $n \geq 2$, identifying which two adjacent maps vanish and why contractibility of $D^n$ is sufficient (not necessary). State the general iso condition (<em>both</em> adjacent maps zero) and give an example where the flanking $X$-homologies do <em>not</em> vanish yet ∂ is still iso.</li>
+    <li><strong>The Ext obstruction.</strong> For the SES around $H_{n-1}(A)$ in §8, exhibit a pair <code>(X,A)</code> whose surrounding sequence does <em>not</em> split, i.e. whose $\mathrm{Ext}^1$ class is nonzero, and contrast with Künneth's <em>unnatural</em> splitting. Explain why "the SES is natural, its splitting is not" is the honest statement.</li>
+    <li><strong>The variance trap (the category error to avoid).</strong> The cohomology connecting map $\delta$ is the dual of the natural ∂. Show that $\delta = d$ (via the Stokes pairing, §7) is natural for the <em>pullback</em> $f^*$ — the contravariant variance — and explain precisely why expecting the single dual of the natural ∂ to be natural for the <em>original</em> covariant $f_*$ is a category error. Tie this to Lesson 0004's arrow-flip and to the $\mathrm{Ext}^n(-,N)$ sign-trap of §5.</li>
+    <li><strong>Octahedral coherence.</strong> For a triple <code>A ⊆ B ⊆ X</code>, write the three LESs and the two consecutive connecting maps. Show their composite is zero (the genuine "∂∘∂ = 0" statement, §6) and explain how the octahedral axiom is the triangulated bookkeeping that enforces it — equivalently the $d_2$ of the filtration spectral sequence.</li>
+    <li><strong>Universality.</strong> Using Grothendieck's effaceability criterion (§5), argue that two definitions of ∂ for singular homology (singular-chain construction vs. abstract derived-functor $\delta$) must coincide, with no computation comparing representatives. Identify which uniqueness theorem does the work and why it is "the deepest sense in which the choices cancel."</li>
+  </ol>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and ask the book</span>
+    <p><strong>Weibel, <em>An Introduction to Homological Algebra</em> §1.3</strong> (the Snake Lemma) and <strong>§1.7</strong> (δ-functors, universality, effaceability) — the primary source for this room. <strong>Hatcher, <em>Algebraic Topology</em> §2.1</strong> gives the LES of a pair and the naturality of the connecting homomorphism (the naturality diagram, Thm 2.16).</p>
+    <p><strong>Not in Yukita.</strong> This room is outside the Yukita notebook: it omits lenses/<code>Store</code>/ends/coends/Kan extensions and the entire homological-connecting-map story (Snake Lemma, δ-functors, triangulated categories, the de Rham–singular pairing). There is therefore nothing to cross-check against Yukita here — the grounding is the standard external sources above (Weibel, Hatcher, Mac Lane VIII, Bott &amp; Tu §I.5, Milewski §1.10/§3.7, Wadler). Cite those rather than the notebook for this material.</p>
+  </div>
+
+  <p class="ask-teacher">📣 You can now say what the connecting homomorphism <em>is</em> — one natural transformation of covariant functors, constructed once by the Snake Lemma, made canonical by Grothendieck's universal property, appearing as the third edge of a triangle and as the transpose of <code>d</code> — and you can name exactly what its <code>forall</code> type does <em>not</em> buy you (well-definedness, exactness, additivity, uniqueness). Next room: <strong>06 · The exterior derivative <code>d</code></strong> — the cohomology side of the Stokes pairing you just met, where <code>d</code> is the natural transformation and <code>δ</code> is its connecting avatar. Ask me when you want it.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li>Allen Hatcher, <em>Algebraic Topology</em>, §2.1 — the long exact sequence of a pair; the connecting homomorphism and its naturality (the naturality diagram, Thm 2.16).</li>
+      <li>Charles Weibel, <em>An Introduction to Homological Algebra</em>, §1.3 (the Snake Lemma) and §1.7 (δ-functors, universality, effaceability). <em>Primary source for this lesson — Yukita does not reach homological connecting maps.</em></li>
+      <li>Saunders Mac Lane, <em>Categories for the Working Mathematician</em>, Ch. VIII — abelian categories; connecting maps.</li>
+      <li>Raoul Bott &amp; Loring Tu, <em>Differential Forms in Algebraic Topology</em>, §I.5 — Stokes pairing, de Rham–singular duality, Mayer–Vietoris as a connecting map.</li>
+      <li>Bartosz Milewski, <em>Category Theory for Programmers</em>, §1.10 (natural transformations — the home of (N)) and §3.7 (the Store comonad / the optic naturality used in Lesson 0007).</li>
+      <li>Philip Wadler, <em>"Theorems for Free!"</em> — the precise free-theorem statement <em>and its limits</em> (the boundary §iii leans on).</li>
+    </ol>
+    <p><em>Back-references:</em> Lesson 0004 (contravariant functors — the arrow-flip behind the Ext/cohomology dual), Lesson 0005 (natural transformations — naturality makes chases legal), Lesson 0007 (the <code>forall</code> gives the square, not the laws — the exact discipline reused here).</p>
+    <div class="nav-row">
+      <a href="04-frobenius.html">◂ Room 4: Frobenius</a>
+      <a href="00-overview.html">Overview</a>
+      <a href="06-the-exterior-derivative-d.html">Room 6: The exterior derivative d ▸</a>
+    </div>
+  </div>
+
+  <script src="../../assets/quiz.js"></script>
+</main>
+</body>
+</html>

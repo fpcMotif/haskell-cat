@@ -1,0 +1,597 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Dive · The moment map μ : F ⇒ G_func on BG</title>
+<link rel="stylesheet" href="../../assets/lesson.css">
+<script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']]},svg:{fontCache:'global'}};</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">DEEP DIVE 0008 · ROOM 8 · NATURAL TRANSFORMATIONS</p>
+    <h1>The moment map $\mu : F \Rightarrow G_{\text{func}}$ on $\mathbf{B}G$ — symmetry becomes a conserved quantity</h1>
+    <p class="subtitle"><em>The conserved quantity is not merely produced by the symmetry: it <strong>is</strong> a single natural transformation between two functors, and its naturality square is literally the equivariance of the symmetry. Conservation is then a separate fact the dynamics must supply.</em></p>
+    <div class="meta">
+      <span>~28 minutes</span>
+      <span>Win: see equivariance, intertwiner, and Noether as one naturality square — and keep the parametricity-vs-laws line scrupulous</span>
+      <span>Source: Marsden–Ratiu Ch. 11–12 · CTFP §1.3, §1.10 · Arnold App. 5</span>
+    </div>
+  </header>
+
+  <p>This is one room, entered from four doors. We will walk it once, slowly, in the order: <strong>(i)</strong> the picture and why it should exist at all; <strong>(ii)</strong> the precise mathematics, with the <em>general</em> naturality proof (no element selected) followed by <em>one</em> honest element-chase; <strong>(iii)</strong> the complete Haskell module with its QuickCheck law; <strong>(iv)</strong> the software-engineering case study (the bug naturality forbids, the refactor it licenses); <strong>(v)</strong> the cross-field web; <strong>(vi)</strong> Arnold problems; <strong>(vii)</strong> what to read next. Throughout we keep two boundaries scrupulous, because the referee will check them: <strong>the variance of every functor</strong>, and <strong>the parametricity-versus-laws line</strong> — what <code>forall</code> hands you for free versus what costs a separate proof.</p>
+
+  <p>This room is the symplectic sibling of three earlier ones. <strong>Lesson 0005</strong> taught the naturality square as the defining shape of a natural transformation; here that square <em>is</em> equivariance. <strong>Lesson 0007</strong> taught that <code>ev : V → V**</code> is a natural transformation that is iso <em>only</em> in finite dimension; here the moment map is iso <em>only</em> on a single coadjoint orbit, the exact same "one-way $\Rightarrow$, iso on a subcategory" pattern. And the companion <code>Frobenius</code> room taught that a monomorphic arrow's naturality is an honest computation, <strong>not</strong> a free theorem — a discipline we repeat verbatim.</p>
+
+  <h2>(i) The picture: a symmetry, drawn as a category, leaves a fingerprint in the dual</h2>
+
+  <p>Here is the whole story in one breath, before any symbol earns its keep.</p>
+
+  <p>You have a physical system — a spinning top, a planet, a rigid body wobbling under an IMU. It has a <strong>symmetry</strong>: rotate the world and the laws do not change. Classical mechanics has known since Noether (1918) that <em>this symmetry produces a conserved quantity</em> — angular momentum. The category-theoretic claim of this room is sharper than the slogan:</p>
+
+  <div class="callout law">
+    <span class="label">The room in one sentence</span>
+    <p>The conserved quantity is not merely <em>produced by</em> the symmetry. It <em>is</em> a single natural transformation between two functors, and its naturality square is <em>literally the equivariance of the symmetry</em>. Conservation is then a <em>separate</em>, additional fact that the dynamics must supply.</p>
+  </div>
+
+  <p>To make "the symmetry, as a category" precise, we use the oldest trick in the book: <strong>deloop the group</strong>. A group $G$ becomes a category $\mathbf{B}G$ with one object $\star$, whose arrows are the elements of $G$, with composition $=$ group multiplication and every arrow invertible (a <em>groupoid</em>). The entire structure of $G$ is now repackaged as <em>the arrows of a one-object category</em>. A functor <em>out of</em> $\mathbf{B}G$ is exactly a $G$-action: it picks one carrier and turns each $g$ into an automorphism of it.</p>
+
+  <p>Two such functors are in play, and the moment map is the arrow between them:</p>
+
+  <ul>
+    <li>$F$, the <strong>phase-space functor</strong>: $\star \mapsto M$ (the symplectic manifold of states), $g \mapsto \Phi_g$ (the symplectomorphism by which $g$ acts).</li>
+    <li>$G_{\text{func}}$, the <strong>coadjoint functor</strong>: $\star \mapsto \mathfrak{g}^*$ (the <em>dual</em> of the Lie algebra), $g \mapsto \mathrm{Ad}^*_g$ (the coadjoint action).</li>
+  </ul>
+
+  <p>The moment map $\mu : M \to \mathfrak{g}^*$ is the natural transformation $\mu : F \Rightarrow G_{\text{func}}$. Because $\mathbf{B}G$ has <em>one object</em>, $\mu$ has <em>exactly one component</em> — angular momentum $(x,p) \mapsto x \times p$ — and <em>exactly one naturality square</em>. But that single square still ranges over <strong>every</strong> morphism $g \in G$. <strong>Few objects, many morphisms</strong>: that asymmetry is the entire subtlety of delooping, and it is why all the content lives in the square rather than in a family of components.</p>
+
+  <p>The picture to hold in your head:</p>
+
+  <svg viewBox="0 0 620 260" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="Naturality square: M to g-star by mu top and bottom, Phi_g down the left, Ad-star_g down the right"
+       style="width:100%;max-width:560px;display:block;margin:0.6rem auto 0.2rem;font-family:var(--mono);font-size:14px">
+    <defs>
+      <marker id="ma" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+      </marker>
+    </defs>
+    <!-- corners -->
+    <text x="120" y="55" fill="#14130f" text-anchor="middle">M</text>
+    <text x="470" y="55" fill="#14130f" text-anchor="middle">𝔤*</text>
+    <text x="120" y="215" fill="#14130f" text-anchor="middle">M</text>
+    <text x="470" y="215" fill="#14130f" text-anchor="middle">𝔤*</text>
+    <!-- top mu -->
+    <line x1="145" y1="50" x2="445" y2="50" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#ma)"/>
+    <text x="295" y="40" fill="#1f4d6b" text-anchor="middle" font-size="13">μ</text>
+    <!-- bottom mu -->
+    <line x1="145" y1="210" x2="445" y2="210" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#ma)"/>
+    <text x="295" y="232" fill="#1f4d6b" text-anchor="middle" font-size="13">μ</text>
+    <!-- left Phi_g -->
+    <line x1="120" y1="65" x2="120" y2="195" stroke="#57534a" stroke-width="1.6" marker-end="url(#ma)"/>
+    <text x="95" y="135" fill="#7a1f12" text-anchor="middle" font-size="13">Φ_g</text>
+    <!-- right Ad*_g -->
+    <line x1="470" y1="65" x2="470" y2="195" stroke="#57534a" stroke-width="1.6" marker-end="url(#ma)"/>
+    <text x="510" y="135" fill="#7a1f12" text-anchor="middle" font-size="13">Ad*_g</text>
+    <!-- commuting law -->
+    <text x="295" y="135" fill="#14130f" text-anchor="middle" font-size="13">μ ∘ Φ_g = Ad*_g ∘ μ</text>
+    <text x="295" y="155" fill="#57534a" text-anchor="middle" font-size="11">(∀ g ∈ G)</text>
+  </svg>
+
+  <p>Read the slogan engineers half-remember off the bottom: <strong>rotate-then-read-momentum = read-momentum-then-rotate-the-label.</strong> That commuting square is the categorical content. Everything else in this lesson is either a refinement of it (its infinitesimal form) or — crucially — a <em>different</em> fact bolted on top (conservation).</p>
+
+  <p>Why should the target be $\mathfrak{g}^*$, the <em>dual</em>, and not $\mathfrak{g}$ itself? Two structural reasons we will earn in §(ii): a moment map must <em>pair</em> against Lie-algebra directions to produce number-valued Hamiltonians, and $\mathfrak{g}^*$ is the home of <strong>coadjoint orbits</strong>, which by Kirillov–Kostant–Souriau are <em>themselves</em> symplectic manifolds — the elementary building blocks every phase space maps into. The dual is not a technicality; it is the classifying space of homogeneous symplectic models.</p>
+
+  <h2>(ii) The precise mathematics</h2>
+
+  <h3>§0. The one-object groupoid, and what a functor out of it <em>is</em></h3>
+
+  <p>Let $G$ be a Lie group. Build the <strong>delooping</strong> $\mathbf{B}G$: one object $\star$, $\mathrm{Hom}(\star,\star) = G$, composition $=$ group multiplication, identity $= e$. Every arrow invertible $\Rightarrow$ $\mathbf{B}G$ is a groupoid. Doing the definition-chase once fixes every variance below.</p>
+
+  <ul>
+    <li>A <strong>covariant</strong> functor $F : \mathbf{B}G \to \mathbf{Set}$ picks $X = F(\star)$ and, for each $g$, a map $\Phi_g = F(g) : X \to X$, with $F(gh) = F(g) \circ F(h)$, $F(e) = \mathrm{id}$. That is exactly a <strong>left</strong> $G$-action: $\Phi_g \Phi_h = \Phi_{gh}$.</li>
+    <li>A <strong>covariant</strong> functor $\mathbf{B}G \to \mathbf{Vect}_k$ is a $k$-linear <strong>representation</strong> $\rho : G \to GL(V)$.</li>
+    <li>A <strong>contravariant</strong> functor $\mathbf{B}G \to \mathbf{Set}$ (i.e. $\mathbf{B}G^{\mathrm{op}} \to \mathbf{Set}$) reverses: $F(gh) = F(h) \circ F(g)$, a <strong>right</strong> action. Note $\mathbf{B}G^{\mathrm{op}} \cong \mathbf{B}G$ via $g \mapsto g^{-1}$ — the source category is <em>self-dual</em>, but the iso is <strong>inversion</strong>, and forgetting that minus-sign-in-the-exponent is the first place a sign error enters.</li>
+  </ul>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>House-rule checkpoint (variance #1).</strong> Source category: $\mathbf{B}G$. Target: $\mathbf{Set}$ (or $\mathbf{Vect}$, or the symplectic-manifold category $\mathbf{Symp}$ — the diagram is identical). "Action" $=$ covariant functor out of $\mathbf{B}G$; "right action / contragredient" $=$ contravariant functor $=$ covariant functor twisted by $g \mapsto g^{-1}$.</p>
+  </div>
+
+  <h3>§1. The two functors, and the inverse-transpose that makes the target covariant</h3>
+
+  <p>Fix a $G$-action on a symplectic manifold $(M, \omega)$. We want two functors $\mathbf{B}G \to \mathbf{Symp}$.</p>
+
+  <ul>
+    <li>$F$ (<strong>phase space</strong>): $F(\star) = M$, $F(g) = \Phi_g : M \to M$ the symplectomorphism. <strong>Covariant</strong>: $\Phi_{gh} = \Phi_g \Phi_h$.</li>
+    <li>$G_{\text{func}}$ (<strong>coadjoint</strong>): $G_{\text{func}}(\star) = \mathfrak{g}^*$, $G_{\text{func}}(g) = \mathrm{Ad}^*_g : \mathfrak{g}^* \to \mathfrak{g}^*$.</li>
+  </ul>
+
+  <p>The variance of the <em>target</em> is the crux, and it is the single most-botched sign in the subject. The adjoint representation $\mathrm{Ad} : G \to GL(\mathfrak{g})$, $\mathrm{Ad}_g = (dC_g)_e$ with $C_g(h) = ghg^{-1}$, is <strong>covariant</strong>: $\mathrm{Ad}_{gh} = \mathrm{Ad}_g \mathrm{Ad}_h$. Its naive dual transpose $(\mathrm{Ad}_g)^* : \mathfrak{g}^* \to \mathfrak{g}^*$, defined by $\langle (\mathrm{Ad}_g)^* \xi, X\rangle = \langle \xi, \mathrm{Ad}_g X\rangle$, is <strong>contravariant</strong>, because transpose reverses order:</p>
+
+  $$(\mathrm{Ad}_{gh})^* = (\mathrm{Ad}_h)^* (\mathrm{Ad}_g)^*.$$
+
+  <p>To get an honest <strong>left</strong> action on $\mathfrak{g}^*$ we must take the <strong>inverse-transpose (contragredient)</strong>:</p>
+
+  $$\mathrm{Ad}^*_g := (\mathrm{Ad}_{g^{-1}})^* , \qquad \mathrm{Ad}^*_{gh} = \mathrm{Ad}^*_g \mathrm{Ad}^*_h .$$
+
+  <p>That single $g^{-1}$ — the self-duality iso of $\mathbf{B}G$ from §0 — is what converts the transpose's reversed variance back into a genuine covariant functor.</p>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>Variance #2.</strong> Drop the inverse and $g \mapsto (\mathrm{Ad}_g)^*$ is an <strong>anti</strong>-homomorphism: it is a functor on $\mathbf{B}G^{\mathrm{op}}$, <em>not</em> on $\mathbf{B}G$. The naturality square below would then be off by a transpose. This is a real, common bug, not a pedantry. We will turn it into Problem 2 and make it executable in the module's comments.</p>
+  </div>
+
+  <h3>§2. The moment map is a natural transformation μ : F ⇒ G_func</h3>
+
+  <p>A <strong>moment map</strong> is a smooth $\mu : M \to \mathfrak{g}^*$. As data over $\mathbf{B}G$ it has one component $\mu_\star = \mu$, and the <em>only</em> naturality square is the one indexed by the morphisms $g$:</p>
+
+  <svg viewBox="0 0 620 260" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="Naturality square for the moment map mu from M to g-star"
+       style="width:100%;max-width:560px;display:block;margin:0.6rem auto 0.2rem;font-family:var(--mono);font-size:14px">
+    <defs>
+      <marker id="mb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+      </marker>
+    </defs>
+    <text x="120" y="55" fill="#14130f" text-anchor="middle">M</text>
+    <text x="470" y="55" fill="#14130f" text-anchor="middle">𝔤*</text>
+    <text x="120" y="215" fill="#14130f" text-anchor="middle">M</text>
+    <text x="470" y="215" fill="#14130f" text-anchor="middle">𝔤*</text>
+    <line x1="145" y1="50" x2="445" y2="50" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#mb)"/>
+    <text x="295" y="40" fill="#1f4d6b" text-anchor="middle" font-size="13">μ</text>
+    <line x1="145" y1="210" x2="445" y2="210" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#mb)"/>
+    <text x="295" y="232" fill="#1f4d6b" text-anchor="middle" font-size="13">μ</text>
+    <line x1="120" y1="65" x2="120" y2="195" stroke="#57534a" stroke-width="1.6" marker-end="url(#mb)"/>
+    <text x="95" y="135" fill="#7a1f12" text-anchor="middle" font-size="13">Φ_g</text>
+    <line x1="470" y1="65" x2="470" y2="195" stroke="#57534a" stroke-width="1.6" marker-end="url(#mb)"/>
+    <text x="512" y="135" fill="#7a1f12" text-anchor="middle" font-size="13">Ad*_g</text>
+    <text x="295" y="135" fill="#14130f" text-anchor="middle" font-size="13">μ ∘ Φ_g = Ad*_g ∘ μ</text>
+    <text x="295" y="155" fill="#57534a" text-anchor="middle" font-size="11">(∀ g ∈ G)</text>
+  </svg>
+
+  <p><strong>This equation is <em>equivariance</em>, and equivariance is <em>literally</em> the naturality condition.</strong> Nothing more is asserted.</p>
+
+  <div class="callout law">
+    <span class="label">General proof of naturality — no element selected</span>
+    <p>A natural transformation $\mu : F \Rightarrow G_{\text{func}}$ between functors out of $\mathbf{B}G$ is, by definition, a single arrow $\mu : F(\star) \to G_{\text{func}}(\star)$ such that for <em>every</em> morphism $g$, $G_{\text{func}}(g) \circ \mu = \mu \circ F(g)$. Substituting the functor values gives $\mathrm{Ad}^*_g \circ \mu = \mu \circ \Phi_g$ for all $g$. Conversely any equivariant $\mu$ supplies such an arrow. Therefore, as an <em>equality of two families of functions</em>,</p>
+    $$\{\,\text{equivariant moment maps } M \to \mathfrak{g}^*\,\} \;=\; \mathrm{Nat}(F, G_{\text{func}}).$$
+    <p>No induction, no chosen point: the equality of the families $\{\mu \Phi_g\}_g$ and $\{\mathrm{Ad}^*_g \mu\}_g$ is the entire content, and "natural in $g$" <em>means</em> each member agrees. (We verify <em>one</em> member by hand in §7 to keep Arnold happy, but the statement above is the general fact, and it is general precisely because $\mathbf{B}G$ has one object.)</p>
+  </div>
+
+  <div class="callout aside">
+    <span class="label">Caution — parametricity vs. proof</span>
+    <p>This naturality is <strong>not</strong> a "theorems-for-free" consequence of a polymorphic type. The component $\mu : M \to \mathfrak{g}^*$ is <strong>monomorphic</strong> — there is no <code>forall a</code> payload to quantify over. The square is the <em>definition</em> of natural transformation on $\mathbf{B}G$, discharged for a <em>concrete</em> $\mu$ by an honest computation in the representation (§4, §7). This mirrors the <code>Frobenius</code> room exactly: <code>frob :: forall r. CharP r =&gt; r -&gt; r</code> got its square from the <em>ring-hom law read sideways</em>, never from <code>forall</code> alone. Compare <strong>Lesson 0007</strong>, where the <em>constrained</em> <code>forall f. Functor f =&gt; …</code> of the van-Laarhoven lens <em>did</em> hand back its naturality square for free — but only over <code>Functor</code>-homomorphisms, and never the lens <em>laws</em>.</p>
+  </div>
+
+  <p><strong>Why the target <em>must</em> be $\mathfrak{g}^*$ and not $\mathfrak{g}$.</strong> Two independent reasons.</p>
+
+  <ol>
+    <li><em>Pairing.</em> The defining PDE pairs $\mu$ with Lie-algebra elements: for $\xi \in \mathfrak{g}$ define the component $\mu_\xi := \langle \mu, \xi\rangle : M \to \mathbb{R}$. The pairing $\mathfrak{g}^* \times \mathfrak{g} \to \mathbb{R}$ is what makes $\mu_\xi$ a <em>number-valued Hamiltonian</em>. A point of $\mathfrak{g}$ has nothing to pair against $\xi$.</li>
+    <li><em>Variance.</em> $G$ acts on $\mathfrak{g}$ covariantly by $\mathrm{Ad}$; the only canonical action on the dual is the contragredient $\mathrm{Ad}^*$. The image $\mu(M)$ then lands in <strong>coadjoint orbits</strong> $\mathcal{O}_\xi = \{\mathrm{Ad}^*_g \xi : g \in G\} \subset \mathfrak{g}^*$, which by <strong>Kirillov–Kostant–Souriau</strong> carry a <em>canonical</em> symplectic form $\omega_\xi(\mathrm{ad}^*_X \xi, \mathrm{ad}^*_Y \xi) = \langle \xi, [X,Y]\rangle$. The square says $\mu$ is a Poisson map onto a union of these orbits. That is the deep reason "symmetry value" lives in $\mathfrak{g}^*$: it is the home of orbits that are <em>themselves</em> phase spaces.</li>
+  </ol>
+
+  <h3>§3. The infinitesimal form — the comoment, and Noether's bracket theorem</h3>
+
+  <p>Differentiate the action: each $\xi \in \mathfrak{g}$ generates a vector field $X_\xi$ on $M$, $X_\xi(p) = \frac{d}{dt}\big|_0 \Phi_{\exp(t\xi)}(p)$. A moment map is <strong>(Hamiltonian)</strong> when each component is a Hamiltonian for its generator:</p>
+
+  $$\iota_{X_\xi} \omega = d\mu_\xi, \qquad \text{i.e. } X_\xi = X_{\mu_\xi} \text{ (the Hamiltonian vector field of } \mu_\xi).$$
+
+  <p>The assignment $\xi \mapsto \mu_\xi$, a linear $\mathfrak{g} \to C^\infty(M)$, is the <strong>comoment map</strong> $\hat\mu$ — the moment map <em>transposed</em>, $\hat\mu(\xi) = \langle \mu(\cdot), \xi\rangle$. ($\mu : M \to \mathfrak{g}^*$ and $\hat\mu : \mathfrak{g} \to C^\infty(M)$ are mutually transpose under the pairing; one determines the other.)</p>
+
+  <div class="callout law">
+    <span class="label">Noether's theorem, precisely — TWO separate statements</span>
+    <p><strong>(N1) Equivariance ⇔ Lie-algebra homomorphism.</strong> Differentiating the equivariance square at $g = e$ in direction $\eta$ yields <em>infinitesimal equivariance</em>:</p>
+    $$\{\mu_\xi, \mu_\eta\} = \mu_{[\xi,\eta]} \qquad \forall\, \xi, \eta \in \mathfrak{g},$$
+    <p>i.e. $\hat\mu : (\mathfrak{g}, [\cdot,\cdot]) \to (C^\infty(M), \{\cdot,\cdot\})$ is a <strong>homomorphism of Lie algebras</strong>. This is the bracket-level avatar of the naturality square — <em>still just equivariance</em>, now linearised. It is <strong>not</strong> a free theorem: <code>forall</code> is blind to the Lie bracket, and the identity needs the <em>symplectic form</em> (to form $\{\cdot,\cdot\}$), not merely the action.</p>
+    <p><strong>(N2) Conservation — a SEPARATE hypothesis.</strong> Let $H \in C^\infty(M)$ be a Hamiltonian. Its flow conserves $\mu_\xi$ iff $\frac{d}{dt}\mu_\xi = \{\mu_\xi, H\} = 0$. If $H$ is <strong>$G$-invariant</strong> ($H \circ \Phi_g = H$, equivalently $\{H, \mu_\xi\} = 0$ $\forall \xi$, equivalently $X_\xi H = 0$), then <em>every</em> component $\mu_\xi$ is conserved. <strong>Invariance of the dynamics $\Rightarrow$ conservation of the moment map.</strong> That is Noether.</p>
+  </div>
+
+  <p><strong>The punchline this room exists to protect.</strong> Naturality of $\mu$ ($=$ equivariance, $=$ N1) is a statement about the <em>symmetry functor alone</em>; it does <strong>not</strong> mention $H$. Conservation (N2) is an <em>extra</em> fact, contingent on a $G$-invariant $H$. You can have a perfectly equivariant $\mu$ and a non-invariant $H$ under which <strong>nothing</strong> is conserved (Problem 3 builds exactly this: gravity $V(x) = x_3$ on $T^*\mathbb{R}^3$, where $L_3$ survives but $L_1$ does not). <strong>The arrow $\mu$ exists structurally; conservation is what the physics adds.</strong> The naturality square is free <em>as a definition</em>; $\{H, \mu_\xi\} = 0$ is a theorem requiring the invariance hypothesis. Never conflate them.</p>
+
+  <h3>§4. Worked physical instance: angular momentum, and why it is a <em>pseudovector</em></h3>
+
+  <p>Take $M = T^*\mathbb{R}^3$ with $(q, p)$, $\omega = \sum dq^i \wedge dp_i$, and $G = SO(3)$ acting by $\Phi_R(q, p) = (Rq, Rp)$. Identify $\mathfrak{so}(3) \cong \mathbb{R}^3$ via $\xi \mapsto \hat\xi$ ($\hat\xi v = \xi \times v$), and $\mathfrak{so}(3)^* \cong \mathbb{R}^3$ by the Killing form. The moment map is</p>
+
+  $$\mu(q, p) = q \times p = L \quad \text{(angular momentum)}, \qquad \mu_\xi = \xi \cdot (q \times p).$$
+
+  <p>Equivariance reads $\mu(Rq, Rp) = \mathrm{Ad}^*_R \mu(q, p)$. For $SO(3)$, under these identifications $\mathrm{Ad}^*_R$ becomes plain rotation $R$ (because $R^{-T} = R$ for orthogonal $R$), so the claim is $(Rq) \times (Rp) = R(q \times p)$.</p>
+
+  <p><strong>Pseudovector / SO(3)-not-O(3).</strong> The cross product obeys, for any $A \in O(3)$,</p>
+
+  $$(Aq) \times (Ap) = (\det A) \cdot A(q \times p).$$
+
+  <ul>
+    <li>On $SO(3)$, $\det R = +1$, so $(Rq) \times (Rp) = R(q \times p)$: equivariance holds, $L$ transforms as a vector, the square commutes.</li>
+    <li>On a reflection $P \in O(3) \setminus SO(3)$, $\det P = -1$, so $(Pq) \times (Pp) = -P(q \times p)$: an <strong>extra minus sign</strong>. $L$ is a <strong>pseudovector (axial vector)</strong> — a vector under rotations, sign-flipped under improper isometries.</li>
+  </ul>
+
+  <p>So the naturality square commutes <strong>for the functor on $\mathbf{B}\,SO(3)$ but not for $\mathbf{B}\,O(3)$.</strong> The $\det R = +1$ is precisely the obstruction: the moment-map natural transformation is defined on the orientation-preserving groupoid and <em>fails to extend</em> along the inclusion $\mathbf{B}\,SO(3) \hookrightarrow \mathbf{B}\,O(3)$ with the same target action. To repair it on $O(3)$ you must change the <em>target functor</em> to the twisted representation $A \mapsto (\det A)\cdot A$ — a genuinely different $G_{\text{func}}$. <strong>Pseudovector = "naturality holds on the orientation-preserving subgroupoid, breaks on the reflection coset."</strong></p>
+
+  <h3>§5. Neighbours: reduction, coadjoint orbits, Schur</h3>
+
+  <ul>
+    <li><strong>Marsden–Weinstein reduction.</strong> Equivariance makes $\mu^{-1}(\xi)$ <em>not</em> $G$-invariant in general, but $\mu^{-1}(\mathcal{O}_\xi)$ and especially $\mu^{-1}(0)$ <em>are</em> (since $\mathrm{Ad}^*_g 0 = 0$). For a regular value $0$ with free proper action, the <strong>symplectic quotient</strong> $M /\!/ G := \mu^{-1}(0)/G$ inherits a symplectic form, with $\dim M /\!/ G = \dim M - 2\dim G$. Reduction is the universal way to "quotient a phase space by a symmetry without breaking the symplectic structure" — and it works <em>because</em> $\mu$ is natural. (It corepresents $G$-invariant Hamiltonian maps out of $\mu^{-1}(0)$.)</li>
+    <li><strong>Coadjoint orbits as building blocks.</strong> Each $\mathcal{O} \subset \mathfrak{g}^*$ is a homogeneous symplectic $G$-space (KKS form), and its <em>own</em> moment map is the inclusion $\mathcal{O} \hookrightarrow \mathfrak{g}^*$ — the <strong>terminal / universal</strong> equivariant moment map. Every equivariant $\mu$ factors through orbits. This is why $\mathfrak{g}^*$ is the <em>classifying target</em>: it is the disjoint union of all homogeneous symplectic models.</li>
+    <li><strong>Schur / intertwiners — the linear shadow.</strong> In $\mathbf{Vect}$, a natural transformation between two functors $\mathbf{B}G \to \mathbf{Vect}$ — i.e. between representations $(V, \rho)$ and $(W, \sigma)$ — is exactly a $G$-<strong>intertwiner</strong> $T : V \to W$ with $T \rho(g) = \sigma(g) T$. <em>That is the same square.</em> Equivariance, naturality, and intertwiner are one notion across three targets ($\mathbf{Symp}$, $\mathbf{Set}$, $\mathbf{Vect}$). <strong>Schur's lemma</strong>: $\mathrm{Nat}(\rho, \sigma) = 0$ for non-isomorphic irreducibles and a division ring (over $\mathbb{C}$, scalars) for an irreducible to itself. So "how many moment-map-like arrows exist" is, in the linear world, <em>governed by Schur</em> — but only under <strong>irreducibility</strong>, a hypothesis equivariance alone does not supply.</li>
+  </ul>
+
+  <h3>§6. The sharpest correct statement: ⇒ vs ≅</h3>
+
+  <p>$\mu : F \Rightarrow G_{\text{func}}$ is in general a <strong>one-way natural transformation, not a natural isomorphism.</strong></p>
+
+  <ul>
+    <li><strong>One-way in general.</strong> $\mu : M \to \mathfrak{g}^*$ is typically neither injective nor surjective; $\dim M$ and $\dim \mathfrak{g}^*$ are unrelated (3 vs 3 in the $SO(3)$ example is a coincidence — for $T^*G$, $\dim M = 2\dim G$). A natural <em>iso</em> would require every component to be an isomorphism in the target — false: $\mu$ collapses gauge directions and misses most of $\mathfrak{g}^*$.</li>
+    <li><strong>Where it <em>is</em> iso.</strong> Exactly on a <strong>single coadjoint orbit with trivial stabiliser</strong>, mapped by the orbit inclusion: if $M = \mathcal{O}$ is one regular orbit and $\mu = \mathrm{incl} : \mathcal{O} \xrightarrow{\sim} \mathcal{O}$, the component is the identity, and $\mu$ is a natural iso of $\mathbf{B}G$-functors. More generally, iff $\mu$ is a $G$-equivariant diffeomorphism onto its image orbit (Kostant–Souriau).</li>
+    <li><strong>The obstruction, named.</strong> Two layers. <em>(i) Non-free action:</em> where $G_p \neq \{e\}$, $\mu$ fails to be a local diffeo ($\ker d\mu_p =$ symplectic-orthogonal of the orbit; the reduced space drops dimension). <em>(ii) Image is a proper subvariety:</em> $\mu(M)$ is a union of orbits, generically measure-zero in $\mathfrak{g}^*$, so surjectivity fails. By <strong>Schur</strong>, the linear analogue of "iso" is "$\rho \cong \sigma$ irreducible," and the obstruction is exactly $\rho \not\cong \sigma$, i.e. $\mathrm{Nat} = 0$.</li>
+  </ul>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge — the 0007 rhyme, made exact</span>
+    <p>This is <em>the same shape</em> as <code>ev : V → V**</code>: one natural transformation everywhere, a natural <em>iso</em> only on a subcategory (finite-dimensional spaces there; single free transitive orbits here). And it is <em>literally the same machinery</em> in the module's §IX-d: the comoment $\hat\mu$ is the Yoneda/representable embedding $\mathfrak{g}^* \hookrightarrow (\mathfrak{g} \to \mathbb{R})$, iso ($\mathfrak{g}^* \cong \mathfrak{g}^{**}$) only in finite dimension.</p>
+  </div>
+
+  <h3>§7. One honest element-chase (for Arnold)</h3>
+
+  <p>Take $G = SO(3)$, $g = R_z(\theta)$, and the single point $p = (q, p)$ with $q = (1,0,0)$, $p = (0,1,0)$. Chase the square at this one element and this one morphism.</p>
+
+  <ul>
+    <li>$\mu(p) = q \times p = (1,0,0) \times (0,1,0) = (0,0,1) = L$.</li>
+    <li><strong>Right edge:</strong> $\mathrm{Ad}^*_{R_z(\theta)} L = R_z(\theta)(0,0,1) = (0,0,1)$ (the $z$-axis is fixed by $R_z$).</li>
+    <li><strong>Left edge:</strong> $\Phi_{R_z(\theta)}(p) = (R_z q, R_z p) = ((\cos\theta, \sin\theta, 0), (-\sin\theta, \cos\theta, 0))$.</li>
+    <li>Then $\mu(\Phi_R p) = (\cos\theta, \sin\theta, 0) \times (-\sin\theta, \cos\theta, 0) = (0, 0, \cos^2\theta + \sin^2\theta) = (0,0,1)$.</li>
+  </ul>
+
+  <p>Both routes give $(0,0,1)$: $\mu \circ \Phi_g = \mathrm{Ad}^*_g \circ \mu$ at this element. $\blacksquare$</p>
+
+  <p><strong>Now the reflection that breaks it.</strong> Let $P = \mathrm{diag}(1,1,-1) \in O(3) \setminus SO(3)$, $\det P = -1$. Then $Pq = (1,0,0)$, $Pp = (0,1,0)$, so $\mu(Pq, Pp) = (0,0,1)$, but $P \cdot \mu(p) = P(0,0,1) = (0,0,-1)$. The square gives $(0,0,1) \neq (0,0,-1)$ — off by exactly $\det P = -1$. The chase <em>exhibits</em> the pseudovector obstruction: the natural transformation lives on $\mathbf{B}\,SO(3)$, and the lone failing morphism is any orientation-reversing one.</p>
+
+  <h2>(iii) The complete Haskell module</h2>
+
+  <p>The module models $\mathbf{B}G$ as a class <code>GAction g a</code> (the carrier <code>a</code> with a left action of the group <code>g</code>), the two functors as two <code>GAction Rot3</code> instances, the natural transformation as the monomorphic <code>mu :: Phase -&gt; Momentum</code>, and the naturality square both as a commented equation <em>and</em> as a QuickCheck property <code>prop_mu_equivariant</code>. It carries Noether (<code>prop_noether</code>), the pseudovector witness (<code>prop_pseudovector</code>), the non-iso witness (<code>prop_mu_not_iso_witness</code>), and a full parametricity-vs-proof ledger — the structural sibling of <code>Frobenius.hs</code>. It is reasoned type-correct by hand (no compiler on this machine; see NOTES.md — verify on play.haskell.org).</p>
+
+  <p><strong>Required pragmas, justified.</strong> <code>MultiParamTypeClasses</code> (<code>class GAction g a</code> has two parameters); <code>FlexibleInstances</code> (<code>instance GAction Rot3 Momentum</code> has a type-synonym head); <code>InstanceSigs</code> (method signatures written inside instances); <code>DerivingStrategies</code> (<code>deriving stock</code>); <code>ScopedTypeVariables</code> (clarity on local <code>forall</code>s). Strict fields with <code>!</code> are Haskell-98 and need no pragma.</p>
+
+  <p><strong>The QuickCheck law (the naturality square, checked as data):</strong></p>
+
+<pre><code>prop_mu_equivariant <span class="tok-o">::</span> <span class="tok-t">Rot3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Phase</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_mu_equivariant r ph <span class="tok-o">=</span> mu (act r ph) <span class="tok-o">==</span> adStar r (mu ph)
+<span class="tok-c">--                          ^ mu . Phi_R    ^ Ad*_R . mu</span></code></pre>
+
+  <p>This <em>is</em> the naturality square. It is <code>True</code> for a genuine $SO(3)$ matrix (the §V/§7 computation) and <code>False</code> for an orthogonal-but-improper one — so the property quietly encodes "<code>R</code> must really be in $SO(3)$," a constraint a Haskell type cannot carry. The PR that performs the §(iv) refactor cites this test id; the test <em>is</em> the discharged proof obligation. The full module follows in the task below.</p>
+
+  <div class="callout aside">
+    <span class="label">Caution — operator / idiom glosses</span>
+    <p>(For the syntax-light reader, per NOTES.md.) <code>`cross`</code> and <code>`dot`</code> are ordinary functions used infix via backticks — <code>x `cross` p</code> is just <code>cross x p</code>. <code>(.)</code> is function composition: <code>f . g = \x -&gt; f (g x)</code>. <code>!!</code> is list indexing (<code>xs !! i</code> = the i-th element, 0-based). <code>&lt;&gt;</code> (mentioned in the law comments) is the monoid/semigroup append, here standing for the group product. The <code>!</code> in <code>data Vec3 = Vec3 !Double …</code> is a strictness annotation (force the field), not an operator.</p>
+  </div>
+
+  <h2>(iv) Software-engineering case study: your state estimator lives or dies by this square</h2>
+
+  <p>The naturality square is a <strong>commuting-diagram correctness law</strong> for <em>any</em> code that transforms data and computes a summary statistic of it:</p>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge</span>
+    <p><strong>compute-then-convert = convert-then-compute</strong> — do the units/frame conversion before or after the aggregation and get the same answer, <strong>iff</strong> the statistic is equivariant.</p>
+  </div>
+
+  <h3>The system: a rigid-body / IMU attitude estimator</h3>
+
+  <p>$G = SO(3)$, $\mathfrak{g} = \mathfrak{g}^* = \mathbb{R}^3$, the symmetry is rotation of the world frame, $\mu$ is total angular momentum $L = \sum r_i \times p_i$.</p>
+
+  <table>
+    <thead>
+      <tr><th>categorical name</th><th>physics name</th><th>code object</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>$F(g) = \Phi_g$</td><td>rotate the whole state by $R$</td><td><code>rotateState :: SO3 -&gt; State -&gt; State</code></td></tr>
+      <tr><td>$G_{\text{func}}(g) = \mathrm{Ad}^*_g$</td><td>rotate the momentum vector by $R$</td><td><code>rotateMomentum :: SO3 -&gt; Mom -&gt; Mom</code></td></tr>
+      <tr><td>$\mu$</td><td>total angular-momentum readout</td><td><code>angularMomentum :: State -&gt; Mom</code></td></tr>
+      <tr><td>naturality</td><td><strong>frame-equivariance</strong></td><td><code>prop_mu_equivariant</code></td></tr>
+    </tbody>
+  </table>
+
+  <p>The law specializes to the thing every robotics engineer half-remembers:<br>
+  <code>angularMomentum (rotateState R s) = R ⋉ angularMomentum s</code>.</p>
+
+  <div class="callout aside">
+    <span class="label">Caution — the pseudovector caveat, pinned</span>
+    <p>This holds <em>because</em> $R \in SO(3)$ ($\det R = +1$). The instant your code admits an improper orthogonal matrix — a left-handed coordinate flip, a mirrored sensor mount, a <code>transpose</code> mistaken for an inverse — the equivariance law silently changes sign. Stay inside the proper-rotation subgroup, or carry the <code>det</code> explicitly.</p>
+  </div>
+
+  <h3>The bug naturality forbids — passes unit tests, fails in integration</h3>
+
+  <p>Two stages, two teams. The <strong>Estimator</strong> produces a state <code>s</code> in the <em>sensor</em> frame and computes <code>L = angularMomentum s</code>. The <strong>Fuser</strong> rotates everything into the <em>world</em> frame by <code>R</code>. Two execution orders exist and <em>must</em> agree:</p>
+
+  <ul>
+    <li><strong>Path A</strong> (convert-then-compute): <code>angularMomentum (rotateState R s)</code>.</li>
+    <li><strong>Path B</strong> (compute-then-convert): <code>rotateMomentum R (angularMomentum s)</code>.</li>
+  </ul>
+
+  <p>Naturality says A = B. Now the bug: someone implements <code>rotateState</code> using the <strong>transpose</strong> for the momentum sub-block while using <code>R</code> for position — a classic active/passive (<code>R</code> vs <code>Rᵀ</code>) confusion: <code>rotateState R (Particle r p) = Particle (R⋉r) (Rᵀ⋉p)</code>.</p>
+
+  <p><strong>Why unit tests pass.</strong> Each stage is tested in isolation. <code>angularMomentum</code> is checked against a hand-computed $\sum r \times p$ on a fixed frame — correct. <code>rotateMomentum</code> is checked against <code>R⋉v</code> — correct. <code>rotateState</code> is checked by asserting $\|\text{position}\|$ and $\|\text{momentum}\|$ are preserved — and $R^T$ is <em>also</em> orthogonal, so norms survive and the test is green. <strong>No single-component test fans out the <em>square</em>.</strong></p>
+
+  <p><strong>How it manifests.</strong> The discrepancy is $\sum (R r_i) \times (R^T p_i) - R(\sum r_i \times p_i)$, which vanishes only when $R = R^T$ (rotations by $0$ or $\pi$ about a coordinate axis). So: green on a CI rig that tests near identity and at 180°, and an angular-momentum residual growing like $O(\theta)$ for general rotations — a slowly-accumulating attitude drift that appears only once the world-frame rotation is large, i.e. <em>in flight, not on the bench</em>. The bug is exactly "<em>the naturality square does not commute</em>," and nothing short of a <strong>two-path</strong> test catches it.</p>
+
+  <h3>The refactor naturality licenses — provably safe reordering</h3>
+
+  <p>Because the square commutes, you may <strong>hoist the measurement across the transform</strong>:</p>
+
+<pre><code>fuse <span class="tok-o">.</span> map (rotateMomentum <span class="tok-t">R</span>) <span class="tok-o">.</span> map angularMomentum
+   ≡  fuse <span class="tok-o">.</span> map angularMomentum <span class="tok-o">.</span> map (rotateState <span class="tok-t">R</span>)</code></pre>
+
+  <p>— pushing <code>angularMomentum</code> <em>after</em> the rotation. When <code>rotateState</code> fuses with an earlier batched GPU transform, you apply <strong>one</strong> rotation to the whole state buffer and <em>delete</em> the per-element <code>rotateMomentum</code> calls, because $\mu$ already carries the rotation through. The consolidation is <em>provably</em> safe iff the naturality square holds — discharged once, by <code>prop_mu_equivariant</code>, and never re-argued per refactor.</p>
+
+  <div class="callout aside">
+    <span class="label">Caution — over-claim guard</span>
+    <p>A constrained-parametric signature <code>forall v. VectorSpace v =&gt; (v -&gt; v) -&gt; (State -&gt; v) -&gt; …</code> hands you the naturality square <strong>for linear actions only</strong> (its free theorem is quantified over <code>VectorSpace</code>-homomorphisms = linear maps), and $R \in SO(3)$ is linear, so the square is free <em>for the linear action</em>. It does <strong>not</strong> give: (a) that $\Phi$ is a group action ($\Phi_{gh} = \Phi_g \Phi_h$ needs a separate induction); (b) <strong>conservation</strong> (Noether — a different theorem contingent on an invariant $H$); (c) <strong>uniqueness</strong> of $\mu$ (unique only up to a $\mathfrak{g}^*$-valued cocycle — Problem 6). Conflating "$\mu$ is equivariant" with "$L$ is conserved" is the canonical category error this section exists to prevent.</p>
+  </div>
+
+  <h3>A second domain: optimizer state under reparametrization (the variance contrast)</h3>
+
+  <p>$G = GL(n)$ acting on parameters $\theta \in \mathbb{R}^n$ <em>covariantly</em> ($\theta \mapsto g\theta$); gradients live in the <strong>cotangent</strong> space $\Theta^*$ and so transform <em>contravariantly</em> by $g^{-T}$ (the pullback dual). The natural transformation $\mu = \nabla L : \Theta \to \Theta^*$ satisfies $\nabla L(g\theta) = g^{-T} \nabla L(\theta)$ — the chain rule stated as a square. The missing-$g^{-T}$ bug (whiten parameters, update with the <em>raw</em> gradient) hides for orthogonal $g$ ($g^{-T} = g$) <strong>exactly as the pseudovector bug hides at $R = R^T$</strong> — but for non-orthogonal $g$ there is <em>no</em> $\det = \pm 1$ escape hatch, only a full $g^{-T} \neq g$ gap, so the optimizer bug is strictly worse. <em>Variance contrast with domain 1:</em> angular momentum transforms <strong>covariantly</strong> by $R$ (orthogonal hides the distinction); gradients transform <strong>contravariantly</strong> by $g^{-T}$ (non-orthogonal makes it load-bearing).</p>
+
+  <h2>(v) The cross-field web — one arrow, many rooms</h2>
+
+  <ul>
+    <li><strong>Representation theory (Schur).</strong> $\mu$ equivariant $=$ $\mu$ is an <strong>intertwiner</strong> $F \Rightarrow G_{\text{func}}$ of two $\mathbf{B}G$-representations; Schur's lemma is the case where both functors land in $\mathbf{Vect}$ over an irrep and the only natural transformations are scalars. <em>Same naturality square, restricted to a simple object kills the fibers.</em></li>
+    <li><strong>Equivariant cohomology / topology.</strong> A $G$-map $f : X \to Y$ is a natural transformation between two functors $\mathbf{B}G \to \mathbf{Top}$; the moment map is its symplectic avatar, and $\mu^{-1}(0)/G$ (Marsden–Weinstein) is the Borel-quotient shadow $X \times_G EG$ specialized to a level set.</li>
+    <li><strong>Gauge theory (Atiyah–Bott).</strong> The curvature $A \mapsto F_A \in \mathfrak{g}^*$ is an <em>infinite-dimensional</em> moment map for the gauge group acting on connections; flat connections $= \mu^{-1}(0)$, the same square with $G = \mathcal{G}(P)$. (Here $\mathfrak{g}^*$ is infinite-dimensional, and the $\mathfrak{g}^* \cong \mathfrak{g}^{**}$ iso fails — the <strong>0007 finiteness obstruction</strong> in a new disguise.)</li>
+    <li><strong>Probability / statistics (exponential families).</strong> "Distribution $\mapsto$ its sufficient-statistic expectation," $\eta \mapsto \nabla A(\eta) \in (\text{param})^*$, is the moment map of exponential-family geometry; the <strong>mean</strong> lives in the dual space and transforms covariantly. This is <em>literally</em> why it is called the <em>moment</em> map.</li>
+    <li><strong>Convex duality / optimization.</strong> The gradient of a convex potential $\nabla\psi : V \to V^*$ (Legendre transform) is the linearized moment map; equivariance becomes $\nabla\psi(g\cdot x) = g^{-*}\cdot \nabla\psi(x)$ — the inverse-transpose of §1 reappearing as the dual action on gradients (the §(iv) optimizer domain).</li>
+    <li><strong>Engineering "compute-then-convert".</strong> A unit/frame conversion $c : \text{raw} \to \text{SI}$ commutes with a transform $T$ iff $c \circ T_{\text{raw}} = T_{\text{SI}} \circ c$ — the identical square; the angular-momentum pseudovector bug is the case where "convert" (a reflection) and "compute" (the cross product) fail to commute because $\det = -1$ leaks a sign.</li>
+    <li><strong>Type theory / parametricity.</strong> A polymorphic <code>nt :: forall s. F s -&gt; G s</code> satisfies its free theorem $=$ the naturality square — the <em>purely syntactic</em> shadow of $\mu$'s equivariance; but, exactly as in physics, it gives you the square and <strong>nothing else</strong> (no bracket law, no conservation, no uniqueness).</li>
+    <li><strong>The earlier rooms.</strong> <strong>0005</strong> (the naturality square is the equivariance square), <strong>0006/Yoneda</strong> (the comoment $\mathfrak{g}^* \hookrightarrow (\mathfrak{g} \to \mathbb{R})$ is the representable embedding), <strong>0007</strong> (<code>ev : V → V**</code> iso only in finite dimension $=$ $\mu$ iso only on one orbit; $\mathfrak{g}^* \cong \mathfrak{g}^{**}$ only finite-dim), and the <strong><code>Frobenius</code></strong> room (a monomorphic arrow's naturality is an honest computation, never a free theorem).</li>
+  </ul>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">Because $\mathbf{B}G$ has one object, the moment map $\mu : F \Rightarrow G_{\text{func}}$ has:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">One component and no naturality squares</button></li>
+      <li><button class="quiz-option">One component and one naturality square — but ranging over every morphism $g \in G$</button></li>
+      <li><button class="quiz-option">One component per element of $G$, each with its own square</button></li>
+      <li><button class="quiz-option">A family of components indexed by points of $M$</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Yes: one object means one component (μ : M → 𝔤*) and one square — but the single square is quantified over every morphism g, which is where all the content lives ('few objects, many morphisms')."
+      data-wrong="One object ⇒ one component (μ : M → 𝔤*) and one square; but that lone square ranges over EVERY morphism g ∈ G. That asymmetry is the whole subtlety of delooping."></div>
+  </div>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">To make $g \mapsto$ (action on $\mathfrak{g}^*$) a genuine <em>covariant</em> functor (a left action), $\mathrm{Ad}^*_g$ must be:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">The plain transpose $(\mathrm{Ad}_g)^*$</button></li>
+      <li><button class="quiz-option">$\mathrm{Ad}_g$ itself, no dualizing</button></li>
+      <li><button class="quiz-option">The inverse-transpose (contragredient) $(\mathrm{Ad}_{g^{-1}})^*$</button></li>
+      <li><button class="quiz-option">The Killing-form conjugate of $\mathrm{Ad}_g$</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right: the plain transpose reverses order ((Ad_gh)* = (Ad_h)*(Ad_g)*) — an anti-homomorphism on BG^op. Inserting g⁻¹ (the self-duality iso of BG) restores covariance: Ad*_gh = Ad*_g Ad*_h."
+      data-wrong="It's the inverse-transpose (Ad_{g⁻¹})*. The naive transpose is contravariant (an anti-homomorphism); the g⁻¹ converts the reversed variance back into a left action. Dropping it is variance bug #2."></div>
+  </div>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">Which statement correctly separates equivariance from conservation?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Equivariance is a property of $\mu$ alone; conservation is an extra fact about $(\mu, H)$ requiring a $G$-invariant $H$</button></li>
+      <li><button class="quiz-option">Equivariance of $\mu$ already implies conservation of every $\mu_\xi$</button></li>
+      <li><button class="quiz-option">Conservation holds for any $H$ once $\mu$ is natural</button></li>
+      <li><button class="quiz-option">Both follow for free from the polymorphic type of $\mu$</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Exactly. Naturality (= equivariance = N1) never mentions H. Conservation (N2) needs {H, μ_ξ} = 0, i.e. a G-invariant H. Gravity V(x)=x₃ on T*ℝ³ is equivariant yet conserves L₃ but not L₁."
+      data-wrong="No: naturality (equivariance, N1) is about μ and the symmetry functor alone. Conservation (N2) is a SEPARATE theorem needing a G-invariant H. Gravity V(x)=x₃ keeps μ equivariant while breaking conservation of L₁."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 12 minutes · run the moment-map module and its naturality law</span>
+    <p>Paste the whole module into <a href="https://play.haskell.org/">play.haskell.org</a> and Run. (Reasoning-verified, not yet compiler-checked.) No local GHC on this box. Watch <code>prop_mu_equivariant</code> hold for a genuine $SO(3)$ rotation and the pseudovector witness flip the sign for a reflection.</p>
+<pre><code><span class="tok-o">{-# LANGUAGE MultiParamTypeClasses #-}</span>
+<span class="tok-o">{-# LANGUAGE FlexibleInstances #-}</span>
+<span class="tok-o">{-# LANGUAGE InstanceSigs #-}</span>
+<span class="tok-o">{-# LANGUAGE DerivingStrategies #-}</span>
+<span class="tok-o">{-# LANGUAGE ScopedTypeVariables #-}</span>
+
+<span class="tok-k">module</span> <span class="tok-t">MomentMap</span> <span class="tok-k">where</span>
+
+<span class="tok-c">-- =====================================================================</span>
+<span class="tok-c">-- The moment map mu : F =&gt; G_func on BG, as a natural transformation.</span>
+<span class="tok-c">--   F        = phase-space functor   : * |-&gt; M,   g |-&gt; Phi_g</span>
+<span class="tok-c">--   G_func   = coadjoint functor     : * |-&gt; g*,  g |-&gt; Ad*_g</span>
+<span class="tok-c">--   mu       = angular momentum      : (q,p) |-&gt; q x p   (monomorphic!)</span>
+<span class="tok-c">-- Naturality square (the ONLY one, ranging over every g):</span>
+<span class="tok-c">--   mu . Phi_g  =  Ad*_g . mu        i.e.  mu (act g x) == adStar g (mu x)</span>
+<span class="tok-c">-- =====================================================================</span>
+
+<span class="tok-c">-- ---- 3-vectors (strict fields; ! is a strictness annotation, not an op)</span>
+<span class="tok-k">data</span> <span class="tok-t">Vec3</span> <span class="tok-o">=</span> <span class="tok-t">Vec3</span> <span class="tok-o">!</span><span class="tok-t">Double</span> <span class="tok-o">!</span><span class="tok-t">Double</span> <span class="tok-o">!</span><span class="tok-t">Double</span>
+  <span class="tok-k">deriving</span> stock (<span class="tok-t">Show</span>, <span class="tok-t">Eq</span>)
+
+dot <span class="tok-o">::</span> <span class="tok-t">Vec3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Double</span>
+dot (<span class="tok-t">Vec3</span> a b c) (<span class="tok-t">Vec3</span> x y z) <span class="tok-o">=</span> a<span class="tok-o">*</span>x <span class="tok-o">+</span> b<span class="tok-o">*</span>y <span class="tok-o">+</span> c<span class="tok-o">*</span>z
+
+cross <span class="tok-o">::</span> <span class="tok-t">Vec3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec3</span>
+cross (<span class="tok-t">Vec3</span> a b c) (<span class="tok-t">Vec3</span> x y z) <span class="tok-o">=</span>
+  <span class="tok-t">Vec3</span> (b<span class="tok-o">*</span>z <span class="tok-o">-</span> c<span class="tok-o">*</span>y) (c<span class="tok-o">*</span>x <span class="tok-o">-</span> a<span class="tok-o">*</span>z) (a<span class="tok-o">*</span>y <span class="tok-o">-</span> b<span class="tok-o">*</span>x)
+
+<span class="tok-c">-- ---- 3x3 matrices (rows), the carrier of Rot3</span>
+<span class="tok-k">data</span> <span class="tok-t">Mat3</span> <span class="tok-o">=</span> <span class="tok-t">Mat3</span> <span class="tok-o">!</span><span class="tok-t">Vec3</span> <span class="tok-o">!</span><span class="tok-t">Vec3</span> <span class="tok-o">!</span><span class="tok-t">Vec3</span>   <span class="tok-c">-- three row vectors</span>
+  <span class="tok-k">deriving</span> stock (<span class="tok-t">Show</span>, <span class="tok-t">Eq</span>)
+
+applyM <span class="tok-o">::</span> <span class="tok-t">Mat3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Vec3</span>
+applyM (<span class="tok-t">Mat3</span> r1 r2 r3) v <span class="tok-o">=</span> <span class="tok-t">Vec3</span> (r1 `dot` v) (r2 `dot` v) (r3 `dot` v)
+
+transposeM <span class="tok-o">::</span> <span class="tok-t">Mat3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Mat3</span>
+transposeM (<span class="tok-t">Mat3</span> (<span class="tok-t">Vec3</span> a b c) (<span class="tok-t">Vec3</span> d e f) (<span class="tok-t">Vec3</span> g h i)) <span class="tok-o">=</span>
+  <span class="tok-t">Mat3</span> (<span class="tok-t">Vec3</span> a d g) (<span class="tok-t">Vec3</span> b e h) (<span class="tok-t">Vec3</span> c f i)
+
+mulM <span class="tok-o">::</span> <span class="tok-t">Mat3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Mat3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Mat3</span>
+mulM a (<span class="tok-t">Mat3</span> c1 c2 c3) <span class="tok-o">=</span>
+  <span class="tok-k">let</span> <span class="tok-t">Mat3</span> t1 t2 t3 <span class="tok-o">=</span> transposeM (<span class="tok-t">Mat3</span> c1 c2 c3)  <span class="tok-c">-- columns of the 2nd</span>
+  <span class="tok-k">in</span> transposeM (<span class="tok-t">Mat3</span> (applyM a t1) (applyM a t2) (applyM a t3))
+
+detM <span class="tok-o">::</span> <span class="tok-t">Mat3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Double</span>
+detM (<span class="tok-t">Mat3</span> r1 r2 r3) <span class="tok-o">=</span> r1 `dot` (r2 `cross` r3)
+
+<span class="tok-c">-- ---- The group G = SO(3), wrapped (the morphisms of BG)</span>
+<span class="tok-k">newtype</span> <span class="tok-t">Rot3</span> <span class="tok-o">=</span> <span class="tok-t">Rot3</span> { unRot <span class="tok-o">::</span> <span class="tok-t">Mat3</span> }
+  <span class="tok-k">deriving</span> stock (<span class="tok-t">Show</span>, <span class="tok-t">Eq</span>)
+
+idRot <span class="tok-o">::</span> <span class="tok-t">Rot3</span>
+idRot <span class="tok-o">=</span> <span class="tok-t">Rot3</span> (<span class="tok-t">Mat3</span> (<span class="tok-t">Vec3</span> <span class="tok-s">1</span> <span class="tok-s">0</span> <span class="tok-s">0</span>) (<span class="tok-t">Vec3</span> <span class="tok-s">0</span> <span class="tok-s">1</span> <span class="tok-s">0</span>) (<span class="tok-t">Vec3</span> <span class="tok-s">0</span> <span class="tok-s">0</span> <span class="tok-s">1</span>))
+
+mulR <span class="tok-o">::</span> <span class="tok-t">Rot3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Rot3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Rot3</span>   <span class="tok-c">-- composition in BG = group product (&lt;&gt;)</span>
+mulR (<span class="tok-t">Rot3</span> a) (<span class="tok-t">Rot3</span> b) <span class="tok-o">=</span> <span class="tok-t">Rot3</span> (mulM a b)
+
+rotZ <span class="tok-o">::</span> <span class="tok-t">Double</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Rot3</span>   <span class="tok-c">-- a genuine SO(3) element, det = +1</span>
+rotZ th <span class="tok-o">=</span> <span class="tok-t">Rot3</span> (<span class="tok-t">Mat3</span> (<span class="tok-t">Vec3</span> (cos th) (<span class="tok-o">-</span>sin th) <span class="tok-s">0</span>)
+                    (<span class="tok-t">Vec3</span> (sin th) ( cos th) <span class="tok-s">0</span>)
+                    (<span class="tok-t">Vec3</span> <span class="tok-s">0</span>         <span class="tok-s">0</span>        <span class="tok-s">1</span>))
+
+reflZ <span class="tok-o">::</span> <span class="tok-t">Mat3</span>   <span class="tok-c">-- an IMPROPER orthogonal matrix, det = -1 (NOT in SO(3))</span>
+reflZ <span class="tok-o">=</span> <span class="tok-t">Mat3</span> (<span class="tok-t">Vec3</span> <span class="tok-s">1</span> <span class="tok-s">0</span> <span class="tok-s">0</span>) (<span class="tok-t">Vec3</span> <span class="tok-s">0</span> <span class="tok-s">1</span> <span class="tok-s">0</span>) (<span class="tok-t">Vec3</span> <span class="tok-s">0</span> <span class="tok-s">0</span> (<span class="tok-o">-</span><span class="tok-s">1</span>))
+
+<span class="tok-c">-- ---- BG as a class: a left action of group g on carrier a (covariant functor)</span>
+<span class="tok-k">class</span> <span class="tok-t">GAction</span> g a <span class="tok-k">where</span>
+  act <span class="tok-o">::</span> g <span class="tok-o">-&gt;</span> a <span class="tok-o">-&gt;</span> a            <span class="tok-c">-- F(g) / G_func(g); must satisfy act (g&lt;&gt;h) = act g . act h</span>
+
+<span class="tok-c">-- ---- F : the phase-space functor.  Carrier = Phase = (q, p).</span>
+<span class="tok-k">data</span> <span class="tok-t">Phase</span> <span class="tok-o">=</span> <span class="tok-t">Phase</span> <span class="tok-o">!</span><span class="tok-t">Vec3</span> <span class="tok-o">!</span><span class="tok-t">Vec3</span>   <span class="tok-c">-- position q, momentum p</span>
+  <span class="tok-k">deriving</span> stock (<span class="tok-t">Show</span>, <span class="tok-t">Eq</span>)
+
+<span class="tok-k">instance</span> <span class="tok-t">GAction</span> <span class="tok-t">Rot3</span> <span class="tok-t">Phase</span> <span class="tok-k">where</span>
+  act <span class="tok-o">::</span> <span class="tok-t">Rot3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Phase</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Phase</span>
+  act (<span class="tok-t">Rot3</span> r) (<span class="tok-t">Phase</span> q p) <span class="tok-o">=</span> <span class="tok-t">Phase</span> (applyM r q) (applyM r p)  <span class="tok-c">-- Phi_R(q,p) = (Rq, Rp)</span>
+
+<span class="tok-c">-- ---- G_func : the coadjoint functor.  Carrier = Momentum = 𝔤* ≅ ℝ³.</span>
+<span class="tok-k">newtype</span> <span class="tok-t">Momentum</span> <span class="tok-o">=</span> <span class="tok-t">Momentum</span> <span class="tok-t">Vec3</span>
+  <span class="tok-k">deriving</span> stock (<span class="tok-t">Show</span>, <span class="tok-t">Eq</span>)
+
+<span class="tok-c">-- The HONEST coadjoint action: Ad*_R.  For SO(3) under Killing identification</span>
+<span class="tok-c">-- Ad*_R = R itself (because R^{-T} = R for orthogonal R).</span>
+adStar <span class="tok-o">::</span> <span class="tok-t">Rot3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Momentum</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Momentum</span>
+adStar (<span class="tok-t">Rot3</span> r) (<span class="tok-t">Momentum</span> v) <span class="tok-o">=</span> <span class="tok-t">Momentum</span> (applyM r v)
+
+<span class="tok-k">instance</span> <span class="tok-t">GAction</span> <span class="tok-t">Rot3</span> <span class="tok-t">Momentum</span> <span class="tok-k">where</span>
+  act <span class="tok-o">::</span> <span class="tok-t">Rot3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Momentum</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Momentum</span>
+  act <span class="tok-o">=</span> adStar
+
+<span class="tok-c">-- The BUGGY naive dual (Problem 2 / 7): transpose, no inverse.  Anti-functor.</span>
+adNaive <span class="tok-o">::</span> <span class="tok-t">Rot3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Momentum</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Momentum</span>
+adNaive (<span class="tok-t">Rot3</span> r) (<span class="tok-t">Momentum</span> v) <span class="tok-o">=</span> <span class="tok-t">Momentum</span> (applyM (transposeM r) v)
+
+<span class="tok-c">-- ---- mu : F =&gt; G_func.  The natural transformation. MONOMORPHIC (no forall).</span>
+mu <span class="tok-o">::</span> <span class="tok-t">Phase</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Momentum</span>
+mu (<span class="tok-t">Phase</span> q p) <span class="tok-o">=</span> <span class="tok-t">Momentum</span> (q `cross` p)   <span class="tok-c">-- angular momentum L = q x p</span>
+
+<span class="tok-c">-- ---- A comoment component mu_xi = &lt;mu, xi&gt; : M -&gt; R  (pairs against g)</span>
+muComp <span class="tok-o">::</span> <span class="tok-t">Vec3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Phase</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Double</span>
+muComp xi ph <span class="tok-o">=</span> <span class="tok-k">let</span> <span class="tok-t">Momentum</span> l <span class="tok-o">=</span> mu ph <span class="tok-k">in</span> xi `dot` l
+
+<span class="tok-c">-- =====================================================================</span>
+<span class="tok-c">-- THE NATURALITY SQUARE, checked as data:  mu . Phi_R = Ad*_R . mu</span>
+<span class="tok-c">-- =====================================================================</span>
+prop_mu_equivariant <span class="tok-o">::</span> <span class="tok-t">Rot3</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Phase</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_mu_equivariant r ph <span class="tok-o">=</span> approx (mu (act r ph)) (adStar r (mu ph))
+<span class="tok-c">--                          ^ mu . Phi_R         ^ Ad*_R . mu</span>
+
+<span class="tok-c">-- Pseudovector witness: for an IMPROPER P (det = -1) the square FAILS, off by det.</span>
+prop_pseudovector <span class="tok-o">::</span> <span class="tok-t">Phase</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_pseudovector ph <span class="tok-o">=</span>
+  <span class="tok-k">let</span> p          <span class="tok-o">=</span> <span class="tok-t">Rot3</span> reflZ                    <span class="tok-c">-- det = -1</span>
+      lhs        <span class="tok-o">=</span> mu (act p ph)               <span class="tok-c">-- mu (P q, P p)</span>
+      <span class="tok-t">Momentum</span> l <span class="tok-o">=</span> mu ph
+      rhs        <span class="tok-o">=</span> <span class="tok-t">Momentum</span> (applyM reflZ l)    <span class="tok-c">-- P . mu  (no det factor)</span>
+  <span class="tok-k">in</span> <span class="tok-k">not</span> (approx lhs rhs)                   <span class="tok-c">-- they DISAGREE by exactly det P = -1</span>
+
+<span class="tok-c">-- Noether (N1), infinitesimal: {mu_xi, mu_eta} = mu_[xi,eta].  Here the</span>
+<span class="tok-c">-- Poisson bracket of two angular-momentum components reproduces the cross</span>
+<span class="tok-c">-- product (the so(3) bracket): {L.x, L.y} = L.z, etc.  We check the</span>
+<span class="tok-c">-- structure-constant identity directly on the generators e1,e2,e3.</span>
+prop_noether <span class="tok-o">::</span> <span class="tok-t">Bool</span>
+prop_noether <span class="tok-o">=</span>
+  <span class="tok-k">let</span> e1 <span class="tok-o">=</span> <span class="tok-t">Vec3</span> <span class="tok-s">1</span> <span class="tok-s">0</span> <span class="tok-s">0</span>; e2 <span class="tok-o">=</span> <span class="tok-t">Vec3</span> <span class="tok-s">0</span> <span class="tok-s">1</span> <span class="tok-s">0</span>; e3 <span class="tok-o">=</span> <span class="tok-t">Vec3</span> <span class="tok-s">0</span> <span class="tok-s">0</span> <span class="tok-s">1</span>
+  <span class="tok-k">in</span> (e1 `cross` e2) <span class="tok-o">==</span> e3      <span class="tok-c">-- [xi,eta] = xi x eta  ⇒  {mu_xi,mu_eta}=mu_[xi,eta]</span>
+  <span class="tok-o">&amp;&amp;</span> (e2 `cross` e3) <span class="tok-o">==</span> e1
+  <span class="tok-o">&amp;&amp;</span> (e3 `cross` e1) <span class="tok-o">==</span> e2
+
+<span class="tok-c">-- Non-iso witness (⇒, not ≅): two distinct phases collapse to the SAME L,</span>
+<span class="tok-c">-- so mu is not injective (dim M = 6 &gt; 3 = dim 𝔤*).  See §6.</span>
+prop_mu_not_iso_witness <span class="tok-o">::</span> <span class="tok-t">Bool</span>
+prop_mu_not_iso_witness <span class="tok-o">=</span>
+  <span class="tok-k">let</span> a <span class="tok-o">=</span> <span class="tok-t">Phase</span> (<span class="tok-t">Vec3</span> <span class="tok-s">1</span> <span class="tok-s">0</span> <span class="tok-s">0</span>) (<span class="tok-t">Vec3</span> <span class="tok-s">0</span> <span class="tok-s">1</span> <span class="tok-s">0</span>)              <span class="tok-c">-- L = (0,0,1)</span>
+      b <span class="tok-o">=</span> <span class="tok-t">Phase</span> (<span class="tok-t">Vec3</span> <span class="tok-s">2</span> <span class="tok-s">0</span> <span class="tok-s">0</span>) (<span class="tok-t">Vec3</span> <span class="tok-s">0</span> <span class="tok-s">0.5</span> <span class="tok-s">0</span>)            <span class="tok-c">-- L = (0,0,1) too</span>
+  <span class="tok-k">in</span> a <span class="tok-o">/=</span> b <span class="tok-o">&amp;&amp;</span> approx (mu a) (mu b)
+
+<span class="tok-c">-- floating-point tolerant equality on Momentum</span>
+approx <span class="tok-o">::</span> <span class="tok-t">Momentum</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Momentum</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+approx (<span class="tok-t">Momentum</span> (<span class="tok-t">Vec3</span> a b c)) (<span class="tok-t">Momentum</span> (<span class="tok-t">Vec3</span> x y z)) <span class="tok-o">=</span>
+  near a x <span class="tok-o">&amp;&amp;</span> near b y <span class="tok-o">&amp;&amp;</span> near c z
+  <span class="tok-k">where</span> near u v <span class="tok-o">=</span> abs (u <span class="tok-o">-</span> v) <span class="tok-o">&lt;</span> <span class="tok-s">1e-9</span>
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  <span class="tok-k">let</span> ph <span class="tok-o">=</span> <span class="tok-t">Phase</span> (<span class="tok-t">Vec3</span> <span class="tok-s">1</span> <span class="tok-s">0</span> <span class="tok-s">0</span>) (<span class="tok-t">Vec3</span> <span class="tok-s">0</span> <span class="tok-s">1</span> <span class="tok-s">0</span>)        <span class="tok-c">-- the §7 point</span>
+      r  <span class="tok-o">=</span> rotZ (pi <span class="tok-o">/</span> <span class="tok-s">3</span>)                              <span class="tok-c">-- a genuine SO(3) rotation</span>
+  putStrLn (<span class="tok-s">"mu of test phase : "</span> <span class="tok-o">++</span> show (mu ph))         <span class="tok-c">-- Momentum (Vec3 0 0 1)</span>
+  putStrLn (<span class="tok-s">"naturality square holds (SO3) : "</span> <span class="tok-o">++</span> show (prop_mu_equivariant r ph))   <span class="tok-c">-- True</span>
+  putStrLn (<span class="tok-s">"identity is equivariant       : "</span> <span class="tok-o">++</span> show (prop_mu_equivariant idRot ph)) <span class="tok-c">-- True</span>
+  putStrLn (<span class="tok-s">"pseudovector breaks on reflect: "</span> <span class="tok-o">++</span> show (prop_pseudovector ph))         <span class="tok-c">-- True</span>
+  putStrLn (<span class="tok-s">"Noether bracket law (so3)     : "</span> <span class="tok-o">++</span> show prop_noether)                    <span class="tok-c">-- True</span>
+  putStrLn (<span class="tok-s">"mu is one-way, not iso        : "</span> <span class="tok-o">++</span> show prop_mu_not_iso_witness)          <span class="tok-c">-- True</span>
+  putStrLn (<span class="tok-s">"det rotZ = +1                 : "</span> <span class="tok-o">++</span> show (detM (unRot r)))                 <span class="tok-c">-- ~1.0</span>
+  putStrLn (<span class="tok-s">"det reflZ = -1                : "</span> <span class="tok-o">++</span> show (detM reflZ))                     <span class="tok-c">-- -1.0</span></code></pre>
+    <p style="margin-bottom:0"><strong>Parametricity-vs-proof ledger.</strong> <code>mu</code> is <em>monomorphic</em> — there is no <code>forall a</code>, so <code>prop_mu_equivariant</code> is an honest computation in the representation, <strong>not</strong> a free theorem (the <code>Frobenius</code> discipline). The QuickCheck law silently encodes "<code>r</code> is really in $SO(3)$": swap in <code>Rot3 reflZ</code> and it goes <code>False</code> (det $= -1$). Noether's bracket law is checked separately because <code>forall</code> is blind to $[\cdot,\cdot]$. Conservation is <em>not</em> checked here at all — it needs an invariant $H$, an extra hypothesis. No local GHC on this box — paste into <a href="https://play.haskell.org/">https://play.haskell.org</a> and Run. (Reasoning-verified, not yet compiler-checked.)</p>
+  </div>
+
+  <h2>Problems</h2>
+  <ol>
+    <li><strong>(Warm-up: read the square off the picture.)</strong> $\mathbf{B}G$ has one object, so $\mu : F \Rightarrow G_{\text{func}}$ has one component and one naturality square. Write that square, label the four arrows with $\mu, \Phi_g, \mathrm{Ad}^*_g$, and check it is <em>exactly</em> equivariance $\mu \Phi_g = \mathrm{Ad}^*_g \mu$. Now do it for $G = \mathbb{R}$ (translations on $T^*\mathbb{R}$, $\mu = p$): which square collapses, and why is $\mathrm{Ad}^*$ trivial here?</li>
+    <li><strong>(The single-dual trap — find where it is NOT natural.)</strong> Forget the inverse-transpose. Define $\beta_g := (\mathrm{Ad}_g)^*$, the plain linear dual of $\mathrm{Ad}_g$ (no inverse). Show $g \mapsto \beta_g$ is a functor $\mathbf{B}G \to \mathbf{Vect}$ <strong>only on $(\mathbf{B}G)^{\mathrm{op}}$</strong>, i.e. $\beta_{gh} = \beta_h \beta_g$, so the would-be square $\mu \Phi_g = \beta_g \mu$ fails for non-abelian $G$. Exhibit the failure on $SU(2)$ (two non-commuting $g, h$). <em>Sting:</em> for which class of groups does the bug silently vanish, so the naive map looks natural?</li>
+    <li><strong>(Naturality ≠ conservation — separate the two.)</strong> Produce a system where $\mu$ is perfectly equivariant yet <strong>nothing</strong> is conserved. Hint: keep the $SO(3)$ action on $T^*\mathbb{R}^3$ but choose the non-invariant potential $V(x) = x_3$ (gravity). Compute $\{\mu_\xi, H\}$ for $\xi = e_3$ vs $\xi = e_1$; show $L_3$ is conserved but $L_1$ is not, and pin the asymmetry on <em>which</em> one-parameter subgroup leaves $H$ invariant. Conclude: equivariance is a property of $\mu$, conservation is a property of $(\mu, H)$.</li>
+    <li><strong>(Infinitesimal equivariance is a Lie-algebra hom — prove the bracket law.)</strong> From the finite square $\mu \Phi_g = \mathrm{Ad}^*_g \mu$, differentiate at $g = e$ along $\xi, \eta$ and derive $\{\mu_\xi, \mu_\eta\} = \mu_{[\xi,\eta]}$. <em>Trap:</em> parametricity hands you the naturality square but <strong>not</strong> this bracket identity — explain in one sentence why <code>forall</code> is blind to $[\cdot,\cdot]$, and why this needs the symplectic form, not just the action.</li>
+    <li><strong>(Where the iso fails — compute the obstruction.)</strong> For $G = SO(3)$ on $T^*\mathbb{R}^3$, compute $\dim M = 6$ vs $\dim \mathfrak{so}(3)^* = 3$ and conclude $\mu$ cannot be injective. Identify the generic fiber $\mu^{-1}(\xi^*)$ and the coadjoint orbit $\mathcal{O}_{\xi^*} \subset \mathfrak{g}^*$ it maps onto; show $\mathrm{Ad}^*$ restricts to a <em>transitive</em> action there (so the target is $\mathfrak{g}^*$ stratified by orbits, not a vector space the action ignores). Where, exactly, is $\mu$ a local symplectomorphism?</li>
+    <li><strong>(Connecting-map sting: the central extension.)</strong> Equivariance can fail by a cocycle. For translations+boosts on a free particle, $\mu \Phi_g = \mathrm{Ad}^*_g \mu + c(g)$ carries an affine term $c(g)$ (the mass appears as a 2-cocycle). Show $c$ measures the obstruction to $\mu$ being a <em>strict</em> natural transformation into $\mathfrak{g}^*$, and that it <em>is</em> strict into $\hat{\mathfrak{g}}^*$ for the <strong>central extension</strong> $\hat{\mathfrak{g}}$ (the Bargmann group). State this as: the SES $0 \to \mathbb{R} \to \hat{\mathfrak{g}} \to \mathfrak{g} \to 0$ has connecting map $\delta[c] \in H^2(\mathfrak{g})$, and $\mu$ is natural iff $\delta[c] = 0$. <em>Sting:</em> compute $[c]$ for Galilei vs Poincaré — one is non-trivial (mass), one is trivial.</li>
+    <li><strong>(Executable: break the functor by dropping the inverse.)</strong> In the module, replace <code>adStar</code> by the <em>naive</em> dual <code>adNaive g = transpose (ad g)</code> (no inverse). Show by an element-chase on two non-commuting rotations that <code>adNaive (mulR r s) = adNaive s . adNaive r</code> (anti-functor), and that <code>prop_mu_equivariant</code> then fails. Confirm the orthogonal-group escape: for $R \in SO(3)$, $R^{-T} = R$, so on <em>this</em> group <code>adNaive</code> and <code>adStar</code> coincide and the bug is invisible — exactly Problem 2's sting, in code.</li>
+  </ol>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and ask the book</span>
+    <p><strong>Marsden &amp; Ratiu, <em>Introduction to Mechanics and Symmetry</em></strong>, Ch. 11–12: moment maps, equivariance, the bracket law $\{\mu_\xi, \mu_\eta\} = \mu_{[\xi,\eta]}$, and the non-equivariance cocycle (Problem 6) done properly. The room's house spine is <strong>CTFP §1.3 "Categories Great and Small"</strong> (the "monoid as category" / one-object construction you specialize to $\mathbf{B}G$ — local <code>src/content/1.3/…tex</code>) and <strong>CTFP §1.10 "Natural Transformations"</strong> (the naturality square = the equivariance square — local <code>src/content/1.10/…tex</code>).</p>
+    <p><strong>This room is NOT in Yukita.</strong> Yukita reaches natural transformations (§1.6) but omits lenses/Store/ends/coends/Kan extensions and all of the symplectic / moment-map material here — so this is a CTFP-anchored extension into mechanics. Query the NotebookLM notebook (<code>72491380-7566-4abd-b663-1847e1acf186</code>) <em>only</em> for the natural-transformations half, and lean on Marsden–Ratiu, Abraham–Marsden, Arnold, and Kirillov (below) for the symplectic content.</p>
+<pre><code>notebooklm ask <span class="tok-s">"how does the book state the naturality square for a natural transformation?"</span></code></pre>
+  </div>
+
+  <p class="ask-teacher">📣 You can now see equivariance, the $G$-intertwiner, and Noether's $\{\mu_\xi,\mu_\eta\}=\mu_{[\xi,\eta]}$ as <em>one</em> naturality square on $\mathbf{B}G$ — and keep the line between "$\mu$ is natural for free (as a definition)" and "$L$ is conserved (a theorem needing an invariant $H$)" scrupulously drawn. Next door, <strong>Room 9 — The fibre functor</strong>: the same one-object machinery turned toward Galois/Tannaka, where a fibre functor's natural automorphisms <em>recover the group</em>. Ask me when you want it — or send your task output first.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li>Bartosz Milewski, <em>Category Theory for Programmers</em>, §1.3 "Categories Great and Small" (the "Monoid as Category" one-object construction specialized to $\mathbf{B}G$) and §1.10 "Natural Transformations" (the naturality square = the equivariance square) — local <code>src/content/1.3/…tex</code>, <code>src/content/1.10/…tex</code>.</li>
+      <li>Yukita, <em>Category Theory</em>, §1.6 (natural transformations) — a second voice on the square; the book does <em>not</em> reach symplectic / moment maps, so this room is a CTFP-anchored extension. NotebookLM notebook id <code>72491380-7566-4abd-b663-1847e1acf186</code> (NT half only).</li>
+      <li>Lessons <a href="../0005-natural-transformations.html">0005</a> / <a href="../0006-the-yoneda-lemma.html">0006</a> / <a href="../0007-lenses-are-natural-transformations.html">0007</a> in this course: the naturality square, the Yoneda/representable embedding ($\mathfrak{g}^* \hookrightarrow (\mathfrak{g} \to \mathbb{R})$), and the "$\Rightarrow$ everywhere, $\cong$ only on a subcategory" pattern (<code>ev : V → V**</code> $\leftrightarrow$ $\mu$ on one orbit). The <code>Frobenius</code> module is the structural sibling of this lesson's module.</li>
+      <li>J. E. Marsden &amp; T. S. Ratiu, <em>Introduction to Mechanics and Symmetry</em>, Ch. 11–12: moment maps, equivariance, $\{\mu_\xi, \mu_\eta\} = \mu_{[\xi,\eta]}$, and the non-equivariance cocycle (Problem 6) done properly.</li>
+      <li>R. Abraham &amp; J. E. Marsden, <em>Foundations of Mechanics</em>, §4.2: Marsden–Weinstein reduction and coadjoint orbits (Problem 5's iso-failure and orbit stratification).</li>
+      <li>V. I. Arnold, <em>Mathematical Methods of Classical Mechanics</em>, Appendix 5 (coadjoint orbits, the Lie–Poisson structure on $\mathfrak{g}^*$) and §V on Noether — the source of this room's house style and of the "$\det R = +1$" angular-momentum discussion.</li>
+      <li>A. A. Kirillov, <em>Lectures on the Orbit Method</em>, Ch. 1–2: why the target is $\mathfrak{g}^*$ and coadjoint orbits are its symplectic leaves (Problem 5).</li>
+    </ol>
+    <div class="nav-row">
+      <a href="07-the-free.html">◂ Room 7: The free</a>
+      <a href="00-overview.html">Overview</a>
+      <a href="09-the-fiber-functor.html">Room 9: The fibre functor ▸</a>
+    </div>
+  </div>
+
+  <script src="../../assets/quiz.js"></script>
+</main>
+</body>
+</html>

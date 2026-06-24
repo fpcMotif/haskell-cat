@@ -167,8 +167,8 @@ safeHead (x<span class="tok-o">:</span>_) <span class="tok-o">=</span> <span cla
       hold "for free." Fill the one line and run with <code>runghc</code>.</p>
 <pre><code><span class="tok-c">-- a natural transformation  Maybe ⇒ []</span>
 maybeToList <span class="tok-o">::</span> <span class="tok-t">Maybe</span> a <span class="tok-o">-&gt;</span> [a]
-maybeToList <span class="tok-t">Nothing</span>  <span class="tok-o">=</span> <span class="tok-c">???   -- your two lines</span>
-maybeToList (<span class="tok-t">Just</span> x) <span class="tok-o">=</span> <span class="tok-c">???</span>
+maybeToList <span class="tok-t">Nothing</span>  <span class="tok-o">=</span> []        <span class="tok-c">-- try these two yourself first, then run</span>
+maybeToList (<span class="tok-t">Just</span> x) <span class="tok-o">=</span> [x]
 
 main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
 main <span class="tok-o">=</span> <span class="tok-k">do</span>

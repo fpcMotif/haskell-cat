@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson · Prisms — a lens with its arrows reversed</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">Lesson 0009 · Part 2 · Optics</p>
+    <h1>Prisms — a lens with its arrows reversed</h1>
+    <p class="subtitle">A lens (0007) focuses a field that is <em>always</em> there — a factor of a
+      <strong>product</strong>. A prism focuses a case that is <em>maybe</em> there — a summand of a
+      <strong>sum</strong>. Reverse the lens's arrows and you get a prism. It's the optic for
+      <code>Maybe</code>, <code>Either</code>, and every tagged union you own.</p>
+    <div class="meta">
+      <span>~11 minutes</span>
+      <span>Win: read &amp; write a prism; <code>preview</code> / <code>review</code> / <code>over</code> a sum type</span>
+      <span>Source: Control.Lens · dual of 0007</span>
+    </div>
+  </header>
+
+  <p>Lenses solved <em>products</em>: given an <code>s</code> that <strong>has</strong> an <code>a</code> (and a
+  <code>b</code>, and a …), <code>get</code> always hands you the <code>a</code>. But half your data is
+  <em>sums</em>: an <code>s</code> that <strong>is</strong> an <code>a</code> <em>or</em> something else —
+  <code>Maybe</code>, <code>Either</code>, a JSON value, a Redux action. You can't <code>get</code> the
+  <code>a</code>, because it might not be there. Dualize the lens — flip the arrows — and the optic that results
+  is a <strong>prism</strong>.</p>
+
+  <h2>Reverse the arrows</h2>
+
+  <p>Strip each optic to its concrete pair of functions and the duality is exact:</p>
+
+  <svg viewBox="0 0 620 250" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="Lens vs Prism duality: a lens has get s to a and set s a to s; a prism has match s to Maybe a and build a to s"
+       style="width:100%;max-width:560px;display:block;margin:0.5rem auto 0.2rem;font-family:var(--mono);font-size:13px">
+    <!-- Lens column -->
+    <rect x="40" y="30" width="250" height="190" rx="9" fill="#fcfaf2" stroke="#7a1f12" stroke-width="1.5"/>
+    <text x="165" y="56" fill="#7a1f12" text-anchor="middle" font-size="14">LENS — product (AND)</text>
+    <text x="165" y="80" fill="#57534a" text-anchor="middle" font-size="12">s = (a, …) : the a is always there</text>
+    <text x="165" y="118" fill="#14130f" text-anchor="middle">get  :: s -&gt; a</text>
+    <text x="165" y="142" fill="#57534a" text-anchor="middle" font-size="12">(total: pull the field out)</text>
+    <text x="165" y="172" fill="#14130f" text-anchor="middle">set  :: s -&gt; a -&gt; s</text>
+    <text x="165" y="196" fill="#57534a" text-anchor="middle" font-size="12">(replace the field)</text>
+    <!-- Prism column -->
+    <rect x="330" y="30" width="250" height="190" rx="9" fill="#f2f7fa" stroke="#1f4d6b" stroke-width="1.5"/>
+    <text x="455" y="56" fill="#1f4d6b" text-anchor="middle" font-size="14">PRISM — sum (OR)</text>
+    <text x="455" y="80" fill="#57534a" text-anchor="middle" font-size="12">s = a | … : the a is maybe there</text>
+    <text x="455" y="118" fill="#14130f" text-anchor="middle">match :: s -&gt; Maybe a</text>
+    <text x="455" y="142" fill="#57534a" text-anchor="middle" font-size="12">(partial: are we this case?)</text>
+    <text x="455" y="172" fill="#14130f" text-anchor="middle">build :: a -&gt; s</text>
+    <text x="455" y="196" fill="#57534a" text-anchor="middle" font-size="12">(a constructor!)</text>
+    <text x="310" y="240" fill="#57534a" text-anchor="middle" font-size="12">get → match (add a Maybe) · set → build (drop the old s: just inject)</text>
+  </svg>
+
+  <p>Two changes turn the lens pair into the prism pair. <code>get :: s -&gt; a</code> becomes
+  <code>match :: s -&gt; Maybe a</code> — it can <em>fail</em>, because the case may not be present. And
+  <code>set :: s -&gt; a -&gt; s</code> loses its <code>s</code> input to become <code>build :: a -&gt; s</code> —
+  you don't <em>modify</em> an existing whole, you <strong>construct</strong> one from the part. That
+  <code>build</code> is just a data constructor; <code>match</code> is just a pattern match that returns
+  <code>Maybe</code>.</p>
+
+  <h2>A prism in Haskell</h2>
+
+  <p>No <code>forall</code> this time — the concrete prism is plain data, the dual of the concrete lens's
+  <code>(get, set)</code>:</p>
+
+<pre><code><span class="tok-k">data</span> <span class="tok-t">Prism</span> s a <span class="tok-o">=</span> <span class="tok-t">Prism</span> { match <span class="tok-o">::</span> s <span class="tok-o">-&gt;</span> <span class="tok-t">Maybe</span> a   <span class="tok-c">-- partial "get": extract IF this case</span>
+                       , build <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> s }       <span class="tok-c">-- "set"/constructor: whole from part</span>
+
+_Just  <span class="tok-o">::</span> <span class="tok-t">Prism</span> (<span class="tok-t">Maybe</span> a) a
+_Just  <span class="tok-o">=</span> <span class="tok-t">Prism</span> id <span class="tok-t">Just</span>            <span class="tok-c">-- match = id (s is already a Maybe!) ; build = Just</span>
+
+_Left  <span class="tok-o">::</span> <span class="tok-t">Prism</span> (<span class="tok-t">Either</span> a b) a
+_Left  <span class="tok-o">=</span> <span class="tok-t">Prism</span> (\e <span class="tok-o">-&gt;</span> <span class="tok-k">case</span> e <span class="tok-k">of</span> <span class="tok-t">Left</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">Just</span> a; <span class="tok-t">Right</span> _ <span class="tok-o">-&gt;</span> <span class="tok-t">Nothing</span>) <span class="tok-t">Left</span>
+<span class="tok-c">--   case e of … -&gt; … ; … -&gt; …  is Haskell's pattern match: one arm per constructor</span></code></pre>
+
+  <p>By convention these are named with a leading underscore (<code>_Just</code>, <code>_Left</code>,
+  <code>_Right</code>) — that's exactly what <code>Control.Lens</code> calls them.</p>
+
+  <div class="callout aside">
+    <span class="label">One simplification, on purpose</span>
+    <p>The fully general prism uses <code>match :: s -&gt; Either t a</code> rather than <code>Maybe a</code>, so a
+      <em>missed</em> match can carry the (re-tagged) whole forward — that's what enables type-changing optics, the
+      <code>Prism s t a b</code> form. The <code>Maybe</code> version here is the monomorphic (<code>s ~ t</code>)
+      special case: same intuition, less plumbing. The general form lands in 0010.</p>
+  </div>
+
+  <h2>Three operations — the duals of view / set / over</h2>
+
+<pre><code><span class="tok-c">-- preview = match : the partial "view". Returns Nothing if we're not in this case.</span>
+preview <span class="tok-o">::</span> <span class="tok-t">Prism</span> s a <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> <span class="tok-t">Maybe</span> a
+preview <span class="tok-o">=</span> match
+
+<span class="tok-c">-- review = build : the dual of set. Run the optic BACKWARDS — part to whole.</span>
+review <span class="tok-o">::</span> <span class="tok-t">Prism</span> s a <span class="tok-o">-&gt;</span> a <span class="tok-o">-&gt;</span> s
+review <span class="tok-o">=</span> build
+
+<span class="tok-c">-- over : modify the focused case if present; leave every other case untouched.</span>
+over <span class="tok-o">::</span> <span class="tok-t">Prism</span> s a <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> a) <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> s
+over p f s <span class="tok-o">=</span> <span class="tok-k">case</span> match p s <span class="tok-k">of</span>
+  <span class="tok-t">Just</span> a  <span class="tok-o">-&gt;</span> build p (f a)
+  <span class="tok-t">Nothing</span> <span class="tok-o">-&gt;</span> s</code></pre>
+
+  <p>The one genuinely new move is <code>review</code>: a lens can only run forwards (whole → part), but a prism
+  runs <strong>backwards too</strong> (part → whole), because <code>build</code> is a constructor.
+  <code>review _Just 7 == Just 7</code>. A lens has no such operation — you can't reconstruct a whole product
+  from one field.</p>
+
+  <h2>Prisms compose — and the road to "everything composes"</h2>
+
+  <p>Two prisms compose into a prism. The <code>match</code> sides chain in the <code>Maybe</code> monad
+  (<em>if either step misses, the whole misses</em>); the <code>build</code> sides chain by ordinary function
+  composition:</p>
+
+<pre><code>composeP <span class="tok-o">::</span> <span class="tok-t">Prism</span> s a <span class="tok-o">-&gt;</span> <span class="tok-t">Prism</span> a b <span class="tok-o">-&gt;</span> <span class="tok-t">Prism</span> s b
+composeP p q <span class="tok-o">=</span> <span class="tok-t">Prism</span> (\s <span class="tok-o">-&gt;</span> match p s <span class="tok-o">&gt;&gt;=</span> match q) (build p <span class="tok-o">.</span> build q)
+<span class="tok-c">--   (&gt;&gt;=) is Maybe-monad bind: thread a Just forward, short-circuit to Nothing on the first miss</span>
+
+preview (composeP _Right _Just) (<span class="tok-t">Right</span> (<span class="tok-t">Just</span> <span class="tok-s">9</span>))   <span class="tok-c">-- Just 9</span>
+preview (composeP _Right _Just) (<span class="tok-t">Right</span> <span class="tok-t">Nothing</span>)    <span class="tok-c">-- Nothing</span></code></pre>
+
+  <div class="callout bridge">
+    <span class="label">Why this is a teaser, not the finish line</span>
+    <p>The concrete <code>Prism</code> above composes with other prisms via <code>composeP</code> — but it does
+      <em>not</em> compose with a <code>Lens</code> using the plain <code>.</code> you got addicted to in 0007–0008.
+      To make <strong>lens · traversal · prism</strong> all snap together under one dot, you re-encode every
+      optic over a <em>profunctor</em> <code>p</code>: a lens becomes <code>forall p. Strong p =&gt; p a b -&gt; p s t</code>,
+      a prism becomes <code>forall p. Choice p =&gt; p a b -&gt; p s t</code> — the very same dial as 0008's
+      functor dial, turned on a profunctor instead. That grand unification (and <code>dimap</code>) is
+      <strong>Lesson 0010</strong>.</p>
+  </div>
+
+  <div class="callout law">
+    <span class="label">The prism laws (the lens laws, dualized)</span>
+<pre><code><span class="tok-c">-- build-then-match round-trips (dual of set-get):</span>
+preview p (review p a) <span class="tok-o">==</span> <span class="tok-t">Just</span> a
+<span class="tok-c">-- match-then-build restores the original (dual of get-set):</span>
+match p s <span class="tok-o">==</span> <span class="tok-t">Just</span> a   <span class="tok-o">=&gt;</span>   review p a <span class="tok-o">==</span> s</code></pre>
+    <p>Read them as: building a whole from a part and then matching gets your part back; and if a value
+      <em>did</em> match, rebuilding from what you matched returns exactly the value you started with. Same shape
+      as the lens laws, arrows reversed. (A third coherence law rounds out the full <code>lens</code> spec; these
+      two are the core dual pair.)</p>
+  </div>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge — the safe downcast</span>
+    <p>A prism is the principled name for "is this value <em>this</em> variant, and if so give me its payload":</p>
+    <p>• <strong>Rust:</strong> <code>if let Some(x) = …</code> / matching an <code>enum</code> variant is
+      <code>preview</code>; the variant constructor <code>Ok(x)</code> is <code>review</code>. •
+      <strong>TS / Effect:</strong> <code>@effect/Optic</code>'s <code>Prism</code>, and every discriminated-union
+      guard (<code>if (action.type === "AddTodo")</code>) is a hand-rolled <code>preview</code>; the action
+      creator is <code>review</code>. • <strong>JSON / parsing:</strong> "treat this <code>Value</code> as a
+      <code>Number</code>" is a prism; <em>parse, don't validate</em> is prisms all the way down. •
+      <strong>Haskell:</strong> <code>_Just</code>, <code>_Left</code>, <code>_Right</code>, and
+      <code>makePrisms</code> for your own sum types.</p>
+    <p>The payoff you can now name: <code>over _Right (+1)</code> changes the success branch and silently leaves
+      the error branch alone — a targeted, total update into a sum type, no manual <code>case</code> at the call
+      site.</p>
+  </div>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">A prism is the dual of a lens. Concretely, which pair defines it?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option"><code>get :: s -&gt; a</code> and <code>set :: s -&gt; a -&gt; s</code></button></li>
+      <li><button class="quiz-option"><code>match :: s -&gt; Maybe a</code> and <code>build :: a -&gt; s</code></button></li>
+      <li><button class="quiz-option"><code>view :: s -&gt; a</code> and <code>over :: a -&gt; s</code></button></li>
+      <li><button class="quiz-option"><code>match :: s -&gt; a</code> and <code>build :: s -&gt; a -&gt; s</code></button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right — match :: s -&gt; Maybe a (partial get) and build :: a -&gt; s (a constructor). The lens's two arrows, reversed."
+      data-wrong="It's match :: s -&gt; Maybe a (partial get) and build :: a -&gt; s (a constructor) — the lens's get/set, reversed."></div>
+  </div>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">Why does a prism's "get" (<code>match</code>) return <code>Maybe a</code>?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">The focused branch might not be present in <code>s</code></button></li>
+      <li><button class="quiz-option">Pattern matching in Haskell always yields a Maybe</button></li>
+      <li><button class="quiz-option">The Functor laws require a Maybe result here</button></li>
+      <li><button class="quiz-option">Because <code>build</code> is partial, so match mirrors it</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Yes — s is a sum, so the case you want may simply not be there; match reports that with Nothing. A lens's total get can't fail."
+      data-wrong="Because s is a sum type, the focused case may not be present at all; match returns Nothing when it isn't. A lens's get is total."></div>
+  </div>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">What does <code>review</code> (the dual of <code>set</code>) do?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Reads the focused part out of the whole</button></li>
+      <li><button class="quiz-option">Modifies the part only if the case matches</button></li>
+      <li><button class="quiz-option">Builds a whole <code>s</code> from just the part</button></li>
+      <li><button class="quiz-option">Checks whether two prisms are equal</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right — review runs the prism backwards, part → whole (it's just build / a constructor). A lens has no such reverse operation."
+      data-wrong="review runs the prism backwards: part → whole — it's build, a constructor. A lens can't do this — it has no reverse."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 5 minutes · write one prism, run it forwards and backwards</span>
+    <p>The <code>_Right</code> line is filled in below — its <code>match</code> function, mirroring
+      <code>_Left</code> — so the program runs as-is. Cover that line and try writing it first. No local
+      <code>runghc</code> here — paste into <a href="https://play.haskell.org/">play.haskell.org</a> and hit Run.</p>
+<pre><code><span class="tok-k">data</span> <span class="tok-t">Prism</span> s a <span class="tok-o">=</span> <span class="tok-t">Prism</span> { match <span class="tok-o">::</span> s <span class="tok-o">-&gt;</span> <span class="tok-t">Maybe</span> a, build <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> s }
+
+preview <span class="tok-o">::</span> <span class="tok-t">Prism</span> s a <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> <span class="tok-t">Maybe</span> a
+preview <span class="tok-o">=</span> match
+
+review <span class="tok-o">::</span> <span class="tok-t">Prism</span> s a <span class="tok-o">-&gt;</span> a <span class="tok-o">-&gt;</span> s
+review <span class="tok-o">=</span> build
+
+over <span class="tok-o">::</span> <span class="tok-t">Prism</span> s a <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> a) <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> s
+over p f s <span class="tok-o">=</span> <span class="tok-k">case</span> match p s <span class="tok-k">of</span> { <span class="tok-t">Just</span> a <span class="tok-o">-&gt;</span> build p (f a); <span class="tok-t">Nothing</span> <span class="tok-o">-&gt;</span> s }
+
+composeP <span class="tok-o">::</span> <span class="tok-t">Prism</span> s a <span class="tok-o">-&gt;</span> <span class="tok-t">Prism</span> a b <span class="tok-o">-&gt;</span> <span class="tok-t">Prism</span> s b
+composeP p q <span class="tok-o">=</span> <span class="tok-t">Prism</span> (\s <span class="tok-o">-&gt;</span> match p s <span class="tok-o">&gt;&gt;=</span> match q) (build p <span class="tok-o">.</span> build q)
+
+_Just  <span class="tok-o">::</span> <span class="tok-t">Prism</span> (<span class="tok-t">Maybe</span> a) a
+_Just  <span class="tok-o">=</span> <span class="tok-t">Prism</span> id <span class="tok-t">Just</span>
+
+_Left  <span class="tok-o">::</span> <span class="tok-t">Prism</span> (<span class="tok-t">Either</span> a b) a
+_Left  <span class="tok-o">=</span> <span class="tok-t">Prism</span> (\e <span class="tok-o">-&gt;</span> <span class="tok-k">case</span> e <span class="tok-k">of</span> { <span class="tok-t">Left</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">Just</span> a; <span class="tok-t">Right</span> _ <span class="tok-o">-&gt;</span> <span class="tok-t">Nothing</span> }) <span class="tok-t">Left</span>
+
+_Right <span class="tok-o">::</span> <span class="tok-t">Prism</span> (<span class="tok-t">Either</span> a b) b
+_Right <span class="tok-o">=</span> <span class="tok-t">Prism</span> (\e <span class="tok-o">-&gt;</span> <span class="tok-k">case</span> e <span class="tok-k">of</span> { <span class="tok-t">Right</span> b <span class="tok-o">-&gt;</span> <span class="tok-t">Just</span> b; <span class="tok-t">Left</span> _ <span class="tok-o">-&gt;</span> <span class="tok-t">Nothing</span> }) <span class="tok-t">Right</span>   <span class="tok-c">-- try it yourself first</span>
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  print (preview _Just (<span class="tok-t">Just</span> <span class="tok-s">5</span>))                                <span class="tok-c">-- Just 5</span>
+  print (review  _Just <span class="tok-s">7</span>)                                       <span class="tok-c">-- Just 7</span>
+  print (over    _Just (<span class="tok-o">+</span><span class="tok-s">1</span>) (<span class="tok-t">Nothing</span> <span class="tok-o">::</span> <span class="tok-t">Maybe</span> <span class="tok-t">Int</span>))             <span class="tok-c">-- Nothing</span>
+  print (preview _Right (<span class="tok-t">Right</span> <span class="tok-s">3</span>  <span class="tok-o">::</span> <span class="tok-t">Either</span> <span class="tok-t">String</span> <span class="tok-t">Int</span>))        <span class="tok-c">-- Just 3</span>
+  print (over    _Left (<span class="tok-o">++</span><span class="tok-s">"!"</span>) (<span class="tok-t">Left</span> <span class="tok-s">"oops"</span> <span class="tok-o">::</span> <span class="tok-t">Either</span> <span class="tok-t">String</span> <span class="tok-t">Int</span>))  <span class="tok-c">-- Left "oops!"</span>
+  print (preview (composeP _Right _Just) (<span class="tok-t">Right</span> (<span class="tok-t">Just</span> <span class="tok-s">9</span>) <span class="tok-o">::</span> <span class="tok-t">Either</span> <span class="tok-t">String</span> (<span class="tok-t">Maybe</span> <span class="tok-t">Int</span>)))  <span class="tok-c">-- Just 9</span></code></pre>
+    <p style="margin-bottom:0">One line, and you can run the optic both directions (<code>preview</code> /
+      <code>review</code>) <em>and</em> dive into a nested sum. Send me your <code>_Right</code> line and I'll
+      check it.</p>
+  </div>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and the road ahead</span>
+    <p><strong>Control.Lens</strong><sup class="cite"><a href="#s1">1</a></sup> — <code>Control.Lens.Prism</code>:
+      <code>preview</code> (<code>^?</code>), <code>review</code> (<code>#</code>), the <code>prism</code> /
+      <code>prism'</code> builders, and <code>_Just</code> / <code>_Left</code> / <code>_Right</code>. A prism is
+      the exact categorical dual of the lens from <a href="0007-lenses-are-natural-transformations.html">0007</a>.</p>
+    <p><strong>For the unification (0010):</strong> CTFP §1.8 "Functoriality" has a <em>Profunctors</em>
+      section<sup class="cite"><a href="#s2">2</a></sup> (<code>dimap</code>) and notes outright that
+      "Profunctors have their application in the Haskell lens library" — local
+      <code>src/content/1.8/functoriality.tex</code>. That's where the profunctor optic encoding (and the
+      <code>dimap</code> teaser owed since 0004) gets cashed out.</p>
+    <p><strong>Spine note:</strong> the local CTFP copy has no dedicated prism chapter, so this lesson is built
+      as the dual of your own 0007. Want a second voice on the duality?</p>
+<pre><code>notebooklm ask <span class="tok-s">"does the book treat sum types / Either with optics or pattern functors?"</span></code></pre>
+  </div>
+
+  <p class="ask-teacher">📣 You now have both halves of the optic plane: lenses &amp; traversals for
+  <strong>products</strong> (always there, one or many), prisms for <strong>sums</strong> (maybe there). Next,
+  <strong>Lesson 0010 — Profunctor optics</strong>: re-encode all of them as <code>forall p. C p =&gt; p a b -&gt; p s t</code>
+  so lens · traversal · prism finally compose under a single <code>.</code> — the <code>dimap</code> /
+  <code>Strong</code> / <code>Choice</code> story. Ask me — or send your <code>_Right</code> line first.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li id="s1">Edward Kmett, <em>lens</em> library — <code>Control.Lens.Prism</code>:
+        <code>preview</code>/<code>^?</code>, <code>review</code>/<code>#</code>, <code>prism'</code>,
+        <code>_Just</code>/<code>_Left</code>/<code>_Right</code>, <code>makePrisms</code>. The profunctor prism
+        is <code>forall p f. (Choice p, Applicative f) =&gt; p a (f b) -&gt; p s (f t)</code> — deferred to 0010.</li>
+      <li id="s2">Bartosz Milewski, <em>Category Theory for Programmers</em>, §1.8 "Functoriality" — the
+        <em>Profunctors</em> section (<code>dimap</code>; "profunctors have their application in the Haskell lens
+        library") — local <code>src/content/1.8/functoriality.tex</code>. Course refs:
+        <a href="../reference/natural-transformations.html">NT card</a> ·
+        <a href="../reference/glossary.html">glossary</a>.</li>
+    </ol>
+    <div class="nav-row">
+      <a href="0008-traversals-lenses-with-applicative.html">◂ Lesson: Traversals</a>
+      <a href="0007-lenses-are-natural-transformations.html">Revisit ▸ Lenses</a>
+    </div>
+  </div>
+
+  <script src="../assets/quiz.js"></script>
+</main>
+</body>
+</html>

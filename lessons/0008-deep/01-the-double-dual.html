@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Dive · The double dual</title>
+<link rel="stylesheet" href="../../assets/lesson.css">
+<script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']]},svg:{fontCache:'global'}};</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">DEEP DIVE 0008 · ROOM 1 · NATURAL TRANSFORMATIONS</p>
+    <h1>The double dual: a vector <em>is</em> how it answers every probe</h1>
+    <p class="subtitle"><em>The map $\mathrm{ev}_V : V \to V^{**}$ is one arrow with four readings — a vector embedding into its bidual, the unit of a self-adjunction, the <code>return</code> of the continuation monad, and double-negation introduction. Chase the difference between $V\to V^{**}$ and $V\to V^*$ and you will have understood Yoneda before you meet it.</em></p>
+    <div class="meta">
+      <span>~22 minutes</span>
+      <span>Win: see <code>ev</code> as one arrow with four faces — and know exactly where it is natural, iso, or neither</span>
+      <span>Source: Mac Lane III/IV · Yukita §7.3 · CTFP §2.5–2.6, §3.2</span>
+    </div>
+  </header>
+
+  <p>You met a slogan in Lesson 0006: <em>a value is what you can do to it</em>. The double-dual map <code>ev</code> is the linear-algebra incarnation of that slogan, and — this is the surprise — its Haskell form is the <strong><code>return</code> of the continuation monad</strong>. One arrow, four readings: a vector embedding into its bidual, the unit of a self-adjunction, the unit of the continuation monad, and double-negation introduction $a \vdash \neg\neg a$. Let us name every category and discharge every claim.</p>
+
+  <h2>1. The picture / motivation</h2>
+
+  <p>A vector has no privileged self-description. Pick a basis and it becomes a column of numbers; pick another and the same vector wears different clothes. The double dual is the construction that <em>refuses to pick</em>. It says: never mind the basis — a vector is completely determined by the family of answers it gives to every linear probe. Hand me a functional $\varphi$, I report $\varphi(v)$; do that for all $\varphi$ at once and you have recovered $v$ with no coordinates spent.</p>
+
+  <p>This "answer-the-probes" encoding has the same shape in four rooms you may already know:</p>
+
+  <ul>
+    <li><strong>CPS / continuations</strong> (forward ref to §3): a value handed its future continuation <code>k</code> answers <code>k v</code>.</li>
+    <li><strong>Double-negation</strong> (§5): "for all ways of refuting $A$, here is the refutation of that refutation."</li>
+    <li><strong>Functional analysis</strong> (§5(f)): the canonical isometric embedding $J : X \to X^{**}$ of a Banach space into its bidual.</li>
+    <li><strong>Yoneda</strong> (§3a): an object is <em>how it maps to every other object</em>.</li>
+  </ul>
+
+  <p>The lesson's job is to make these literally the same arrow, and to keep scrupulously honest about <em>where</em> the arrow is merely a natural transformation (one-way $\Rightarrow$) versus a natural isomorphism ($\cong$), and about <em>what</em> the polymorphic Haskell type hands you for free versus what needs a separate proof.</p>
+
+  <h2>2. The precise mathematics</h2>
+
+  <h3>2.1 The categorical setting and the variance bookkeeping</h3>
+
+  <p>Fix a field $k$. Let $\mathbf{Vect}_k$ be the category of $k$-vector spaces and $k$-linear maps. The dual-space construction is a functor, and <strong>the single most important thing to get right is its variance</strong>.</p>
+
+  $$
+  (-)^* \;:\; \mathbf{Vect}_k^{\mathrm{op}} \longrightarrow \mathbf{Vect}_k,
+  \qquad V \mapsto V^* := \mathrm{Hom}_k(V,k),
+  \qquad (f : V \to W) \;\mapsto\; (f^* : W^* \to V^*),\ \ \varphi \mapsto \varphi \circ f.
+  $$
+
+  <p>$(-)^*$ is <strong>contravariant</strong>: it reverses arrows. The dual of $f : V \to W$ is the <em>pullback of covectors</em> $f^* := (-)\circ f$, going $W^* \to V^*$. Equivalently $(-)^* = \mathrm{Hom}_k(-, k)$, the represented presheaf at the object $k$, contravariant in its first slot by definition. (This is Lesson 0004's <code>contramap</code>, here at the level of whole spaces.)</p>
+
+  <p>Now run it <strong>twice</strong>. A contravariant functor composed with itself is <em>covariant</em> — two arrow-reversals cancel:</p>
+
+  $$
+  (-)^{**} \;:\; \mathbf{Vect}_k \xrightarrow{\;(-)^*\;} \mathbf{Vect}_k^{\mathrm{op}} \xrightarrow{\;((-)^*)^{\mathrm{op}}\;} \mathbf{Vect}_k,
+  \qquad (f:V\to W)\;\mapsto\; (f^{**}:V^{**}\to W^{**}).
+  $$
+
+  <p>This is the <strong>only</strong> reason an arrow $\mathrm{Id}\Rightarrow(-)^{**}$ can even <em>type-check</em> as a natural transformation: both endpoints are <strong>covariant</strong> endofunctors $\mathbf{Vect}_k \to \mathbf{Vect}_k$, and $f^{**}$ goes the <em>same way</em> as $f$ (unlike $f^*$). Keep that asterisk-parity in view: it is the whole plot. The single star flips you into $\mathrm{op}$; the double star brings you home.</p>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>The foil, killed at the door.</strong> Contrast $V\mapsto V^*$: there is no functor $\mathbf{Vect}_k\to\mathbf{Vect}_k$ realizing it — the only natural map to $V^*$ has variance $\mathbf{Vect}_k^{\mathrm{op}}\to\mathbf{Vect}_k$, so "$\mathrm{Id}\Rightarrow(-)^*$" is not even a <em>well-formed</em> transformation of endofunctors. The variance bookkeeping kills it before naturality is ever tested. (This is House Rule 1's variance trap in its purest form.)</p>
+  </div>
+
+  <p>The arrow is <strong>evaluation</strong>:</p>
+  $$
+  \mathrm{ev}_V : V \to V^{**},\qquad \mathrm{ev}_V(v) = \big(\varphi \mapsto \varphi(v)\big).
+  $$
+  <p>A vector $v$ becomes <em>the act of being evaluated</em>: it is the functional on functionals that answers every probe $\varphi\in V^*$ with the number $\varphi(v)$. "A vector is how it answers every probe."</p>
+
+  <h3>2.2 A general proof of naturality (no element-chase, no basis)</h3>
+
+  <p><strong>Claim (naturality square).</strong> For every linear $f : V \to W$ the square</p>
+
+  <svg viewBox="0 0 560 230" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="The naturality square for ev: V to V** by ev_V, V to W by f, W to W** by ev_W, V** to W** by f**"
+       class="diagram"
+       style="width:100%;max-width:560px;display:block;margin:0.6rem auto 0.4rem;font-family:var(--mono);font-size:15px">
+    <defs>
+      <marker id="dd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+      </marker>
+    </defs>
+    <text x="90"  y="50"  fill="#14130f" text-anchor="middle">V</text>
+    <text x="470" y="50"  fill="#14130f" text-anchor="middle">V**</text>
+    <text x="90"  y="200" fill="#14130f" text-anchor="middle">W</text>
+    <text x="470" y="200" fill="#14130f" text-anchor="middle">W**</text>
+    <!-- top: ev_V -->
+    <line x1="120" y1="45" x2="440" y2="45" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#dd)"/>
+    <text x="280" y="34" fill="#1f4d6b" text-anchor="middle" font-size="13">ev_V</text>
+    <!-- bottom: ev_W -->
+    <line x1="120" y1="195" x2="440" y2="195" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#dd)"/>
+    <text x="280" y="217" fill="#1f4d6b" text-anchor="middle" font-size="13">ev_W</text>
+    <!-- left: f -->
+    <line x1="90" y1="62" x2="90" y2="182" stroke="#57534a" stroke-width="1.6" marker-end="url(#dd)"/>
+    <text x="74" y="128" fill="#57534a" text-anchor="middle" font-size="13">f</text>
+    <!-- right: f** -->
+    <line x1="470" y1="62" x2="470" y2="182" stroke="#57534a" stroke-width="1.6" marker-end="url(#dd)"/>
+    <text x="492" y="128" fill="#57534a" text-anchor="middle" font-size="13">f**</text>
+    <text x="280" y="128" fill="#7a1f12" text-anchor="middle" font-size="12">f** &#8728; ev_V = ev_W &#8728; f</text>
+  </svg>
+
+  $$
+  \begin{array}{ccc}
+  V & \xrightarrow{\ \mathrm{ev}_V\ } & V^{**}\\[2pt]
+  {\scriptstyle f}\big\downarrow & & \big\downarrow{\scriptstyle f^{**}}\\[2pt]
+  W & \xrightarrow{\ \mathrm{ev}_W\ } & W^{**}
+  \end{array}
+  \qquad\text{commutes:}\quad f^{**}\circ \mathrm{ev}_V \;=\; \mathrm{ev}_W \circ f.
+  $$
+
+  <div class="callout law">
+    <span class="label">Proof — general, by the universal property of $\mathrm{Hom}$, not by choosing coordinates</span>
+    <p>Both sides are elements of $W^{**}=\mathrm{Hom}(W^*,k)$, so two such are equal iff they agree as functionals on every $\psi\in W^*$. Unwind each side <em>as a functional applied to $\psi$</em>, using only the two definitions $\mathrm{ev}_X(x)(\xi)=\xi(x)$ and $g^{**}=(g^*)^*$, i.e. $g^{**}(\Phi)=\Phi\circ g^*$ and $g^*(\xi)=\xi\circ g$:</p>
+    $$
+    \big(f^{**}(\mathrm{ev}_V(v))\big)(\psi)
+    =\big(\mathrm{ev}_V(v)\circ f^*\big)(\psi)
+    =\mathrm{ev}_V(v)\big(f^*(\psi)\big)
+    =\mathrm{ev}_V(v)(\psi\circ f)
+    =(\psi\circ f)(v)=\psi(f(v)),
+    $$
+    $$
+    \big(\mathrm{ev}_W(f(v))\big)(\psi)=\psi(f(v)).
+    $$
+    <p>They are <em>literally the same expression</em> $\psi(f(v))$ for every $\psi$ and every $v$. Hence the square commutes for all $f$. No basis, no dimension, no finiteness was used: <strong>naturality is unconditional</strong>.</p>
+  </div>
+
+  <p><strong>What discharged it?</strong> Only the bookkeeping of how $(-)^{**}$ acts on morphisms — <em>not</em> any use of linearity of $f$ beyond the fact that $f, f^*, f^{**}$ are arrows of the category at all. The <em>equation</em> is pure definitional unfolding. What finiteness buys is invertibility, treated in §2.5. This is the abstract content of the parametricity slogan: written in Haskell as the polymorphic term <code>\v -&gt; \phi -&gt; phi v</code>, the type <code>forall r. v -&gt; ((v -&gt; r) -&gt; r)</code> hands you exactly this square as a free theorem — see §3 and the House-Rules caveat there.</p>
+
+  <h3>2.3 One honest worked element-chase (for Arnold)</h3>
+
+  <p>Take $V=k^2$ with basis $e_1,e_2$; dual basis $e^1,e^2\in V^*$ (so $e^i(e_j)=\delta^i_j$); double-dual basis $e_1^{**},e_2^{**}\in V^{**}$ where $e_i^{**}(\varphi)=\varphi(e_i)$.</p>
+
+  <p>Compute $\mathrm{ev}_V(e_1)$. By definition it is the functional on $V^*$ sending $\varphi\mapsto\varphi(e_1)$. Test it on the dual basis:</p>
+  $$
+  \mathrm{ev}_V(e_1)(e^1)=e^1(e_1)=1,\qquad \mathrm{ev}_V(e_1)(e^2)=e^2(e_1)=0.
+  $$
+  <p>So $\mathrm{ev}_V(e_1)$ agrees with $e_1^{**}$ on a basis of $V^*$, hence $\mathrm{ev}_V(e_1)=e_1^{**}$; likewise $\mathrm{ev}_V(e_2)=e_2^{**}$. <strong>$\mathrm{ev}_V$ sends basis to basis — bijective, and we never had to pick a pairing $V\cong V^*$ to say so.</strong></p>
+
+  <p>Now the naturality check on a concrete map. Let $f:k^2\to k^2$, $f(e_1)=e_2,\ f(e_2)=0$ (matrix $\big[\begin{smallmatrix}0&0\\1&0\end{smallmatrix}\big]$). Chase $e_1$ both ways around the square against the test covector $\psi=e^2$:</p>
+
+  <ul>
+    <li><strong>Right then down:</strong> $\mathrm{ev}_V(e_1)=e_1^{**}$, then $f^{**}(e_1^{**})$. Now $f^{**}(\Phi)=\Phi\circ f^*$ and $f^*(\psi)=\psi\circ f$. So $\big(f^{**}(e_1^{**})\big)(e^2)=e_1^{**}(e^2\circ f)=(e^2\circ f)(e_1)=e^2(f e_1)=e^2(e_2)=1.$</li>
+    <li><strong>Down then right:</strong> $f(e_1)=e_2$, then $\mathrm{ev}_V(e_2)(e^2)=e^2(e_2)=1.$</li>
+  </ul>
+
+  <p>Both give $1$. They agree on $e^2$ (and trivially on $e^1$, both $0$), so $f^{**}(\mathrm{ev}_V(e_1))=\mathrm{ev}_V(f(e_1))$ — the square commutes on the nose, just as the general proof promised. The abstract $\psi(f(v))$ of §2.2 became the number $1$.</p>
+
+  <h3>2.4 Injectivity is free; the foil's non-naturality</h3>
+
+  <p>$\mathrm{ev}_V$ is <strong>always injective</strong>, for every $V$ finite or infinite: if $v\neq w$, some $\varphi$ separates them ($\varphi(v)\neq\varphi(w)$, by extending a basis / Hahn–Banach), so $\mathrm{ev}_V(v)\neq\mathrm{ev}_V(w)$. Injectivity is the shadow of the Yoneda embedding $A\mapsto\mathrm{Hom}(-,A)$ being <em>faithful</em>. Surjectivity is not free (§2.5).</p>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>The foil $\mu_V : V\to V^*$, two ways it fails to be natural.</strong> On finite-dimensional $V$ pick a basis $(e_i)$ and set $\mu_V(e_i)=e^i$ (dual basis). It is a linear iso. Yet:</p>
+    <ul>
+      <li><strong>(a) Variance failure.</strong> $(-)^*$ is contravariant, so a transformation out of the covariant $\mathrm{Id}$ into it has no commuting square to even write in the usual direction. There is no functor $\mathbf{Vect}_k\to\mathbf{Vect}_k$ to host the target.</li>
+      <li><strong>(b) Choice failure.</strong> Even ignoring variance, the pointwise iso depends on the basis. Take $V=k^2$, $f$ the rotation/shear; $\mu_W\circ f$ disagrees with $f^*\circ\mu_V$ on a concrete vector because $\mu$ encodes a coordinate read that the basis change does not respect. "It works for the identity change of basis" is <strong>not</strong> naturality — naturality quantifies over <em>all</em> $f$.</li>
+    </ul>
+    <p>So $(-)^*$ and $\mathrm{Id}$ are <em>pointwise</em> isomorphic (in finite dim) yet <em>not naturally</em> isomorphic; $(-)^{**}$ and $\mathrm{Id}$ are <em>naturally</em> isomorphic on $\mathbf{FdVect}$. This is the textbook example separating "iso for each object" from "natural iso."</p>
+  </div>
+
+  <h3>2.5 The sharpest correct statement</h3>
+
+  <div class="callout law">
+    <span class="label">Theorem</span>
+    <p>$\mathrm{ev}:\mathrm{Id}\Rightarrow(-)^{**}$ is a natural transformation of covariant endofunctors of $\mathbf{Vect}_k$, with every component $\mathrm{ev}_V$ <strong>injective</strong> (linear, monic). It is a <strong>natural isomorphism</strong> when restricted to the full subcategory $\mathbf{FdVect}_k$ of finite-dimensional spaces, and the restriction is <em>not</em> an iso on any infinite-dimensional $V$.</p>
+  </div>
+
+  <ul>
+    <li><strong>Where iso (finite dim).</strong> If $\dim V=n&lt;\infty$ then $\dim V^*=n$ and $\dim V^{**}=n$; an injective linear map between equidimensional finite spaces is bijective, so $\mathrm{ev}_V$ is an iso. Naturality (§2.2) upgrades this to a <strong>natural</strong> iso $\mathrm{Id}\cong(-)^{**}$ on $\mathbf{FdVect}_k$ — canonical, basis-free.</li>
+    <li><strong>Where one-way only (infinite dim).</strong> $\mathrm{ev}_V$ stays injective but is <strong>never surjective</strong> when $\dim V=\infty$: a Hamel-basis cardinality count gives $\dim V^* = |k|^{\dim V} &gt; \dim V$ (Erdős–Kaplansky), so $\dim V^{**}&gt;\dim V$ strictly and the embedding misses elements. Concretely, for $V=k^{(\omega)}$ (eventually-zero sequences), $V^*\cong k^{\omega}$ (all sequences) and $V^{**}$ is strictly larger than $V$.</li>
+    <li><strong>What obstructs the iso.</strong> Two equivalent obstructions: (i) <strong>dimension/cardinality</strong> — dualizing strictly grows an infinite dimension; (ii) the absence of a <em>natural</em> $V\cong V^*$. The double dual launders the basis-dependence away: $\mathrm{ev}$ uses <em>no</em> choice, which is exactly why it is natural — and exactly why, with nothing to spend, it can only reach what cardinality permits. <strong>Crucially, the obstruction is a cardinality/limit gap, not a naturality failure</strong>: the naturality square of §2.2 still commutes perfectly for infinite-dimensional spaces; it simply ceases to be invertible. <strong>Slogan, discharged:</strong> $V\cong V^{**}$ canonically iff $V$ is finite-dimensional; $V\cong V^*$ always non-canonically in finite dim, never naturally.</li>
+  </ul>
+
+  <p>The dualizable objects of the symmetric monoidal $(\mathbf{Vect}_k,\otimes,k)$ are <em>precisely</em> the finite-dimensional ones, and $\mathrm{ev}$ is the categorical evaluation/coevaluation map of the dual object — the abstract reason "finite-dimensional = the iso holds."</p>
+
+  <h2>3. The complete Haskell module</h2>
+
+  <p>Pick a concrete scalar object <code>r</code>. The dual <code>Hom(-, r)</code> is the type <code>a -&gt; r</code>, and <code>Hom(Hom(-,r), r)</code> is <code>(a -&gt; r) -&gt; r</code> — the carrier of the <strong>continuation / double-negation monad</strong> <code>Cont r a</code>, and <code>ev</code> is literally its <code>return</code>. So this lesson's "deep" arrow and the everyday CPS <code>return</code> are the <em>same map</em>. <code>view</code>/<code>over</code> came from picking a functor <code>f</code> (Lesson 0007); here the depth comes from picking the <em>scalar</em> <code>r</code>.</p>
+
+<pre><code><span class="tok-o">{-# LANGUAGE RankNTypes #-}</span>
+<span class="tok-o">{-# LANGUAGE ScopedTypeVariables #-}</span>
+
+<span class="tok-c">-- | ev : Id =&gt; (-)**  — the double dual, a.k.a. the unit (return) of Cont r.</span>
+<span class="tok-c">--</span>
+<span class="tok-c">-- Categories &amp; variance (House Rule 1):</span>
+<span class="tok-c">--   Dual r        = Hom(-, r) : C^op -&gt; C   is CONTRAVARIANT in its argument.</span>
+<span class="tok-c">--   DoubleDual r  = Hom(Hom(-,r), r)        is COVARIANT (two flips cancel).</span>
+<span class="tok-c">--   ev :: Id =&gt; DoubleDual r  is a natural transformation (one-way =&gt;),</span>
+<span class="tok-c">--   between two COVARIANT endofunctors C -&gt; C.  Source cat = target cat = C.</span>
+<span class="tok-k">module</span> <span class="tok-t">DoubleDual</span> <span class="tok-k">where</span>
+
+<span class="tok-k">import</span> <span class="tok-t">Test.QuickCheck</span>
+
+<span class="tok-c">-- | The dual:  Hom(-, r).  Contravariant in 'a'.  Its arrow action is the</span>
+<span class="tok-c">--   PULLBACK (precomposition), which swaps source/target — the variance witness.</span>
+<span class="tok-k">type</span> <span class="tok-t">Dual</span> r a <span class="tok-o">=</span> a <span class="tok-o">-&gt;</span> r
+
+<span class="tok-c">-- | Contravariant map for the dual: f : a -&gt; b  pulls back  Dual r b -&gt; Dual r a.</span>
+<span class="tok-c">--   (This is contramap; it REVERSES the arrow.)</span>
+pullback <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> <span class="tok-t">Dual</span> r b <span class="tok-o">-&gt;</span> <span class="tok-t">Dual</span> r a
+pullback f phi <span class="tok-o">=</span> phi <span class="tok-o">.</span> f                    <span class="tok-c">-- f*(phi) = phi . f</span>
+
+<span class="tok-c">-- | The double dual:  Hom(Hom(-,r), r) = (a -&gt; r) -&gt; r = Cont r a (carrier).</span>
+<span class="tok-k">type</span> <span class="tok-t">DoubleDual</span> r a <span class="tok-o">=</span> (a <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> r
+
+<span class="tok-c">-- | Covariant action of the double dual on arrows: f** = (f*)* = pullback twice.</span>
+<span class="tok-c">--   No net arrow flip — confirming (-)** is COVARIANT.</span>
+<span class="tok-c">--   Functor laws (a SEPARATE check, by eta/beta): fmapDD id = id,</span>
+<span class="tok-c">--   fmapDD (g . f) = fmapDD g . fmapDD f.</span>
+fmapDD <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> <span class="tok-t">DoubleDual</span> r a <span class="tok-o">-&gt;</span> <span class="tok-t">DoubleDual</span> r b
+fmapDD f dd <span class="tok-o">=</span> \psi <span class="tok-o">-&gt;</span> dd (pullback f psi)   <span class="tok-c">-- \psi -&gt; dd (psi . f)</span>
+
+<span class="tok-c">-- =====================================================================</span>
+<span class="tok-c">-- The natural transformation itself:  ev_V(v) = (phi |-&gt; phi(v)).</span>
+<span class="tok-c">-- Same map as  return/pure  for  Cont r.</span>
+<span class="tok-c">-- =====================================================================</span>
+
+ev <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">DoubleDual</span> r a
+ev v <span class="tok-o">=</span> \k <span class="tok-o">-&gt;</span> k v                            <span class="tok-c">-- "answer every probe k at v"</span>
+
+<span class="tok-c">-- The fully polymorphic version. By the CoYoneda collapse (Yukita §7.5,</span>
+<span class="tok-c">--   forall b. (a-&gt;b)-&gt;f b ≅ f a  via  \t -&gt; t id,  with f = Identity)</span>
+<span class="tok-c">-- this 'forall r' form is an ISO  forall r. (a-&gt;r)-&gt;r ≅ a  — the TYPE-LEVEL</span>
+<span class="tok-c">-- shadow of "finite dimension". (In Vect_k it is iso only on FinVec; Haskell</span>
+<span class="tok-c">-- types are not dimension-graded, so the collapse always 'sees' the iso. A</span>
+<span class="tok-c">-- deliberate gap to flag for the learner.)</span>
+evPoly <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> (<span class="tok-k">forall</span> r<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> r)
+evPoly v <span class="tok-o">=</span> \k <span class="tok-o">-&gt;</span> k v
+
+<span class="tok-c">-- Inverse of the polymorphic collapse: pick the continuation r := a, k := id.</span>
+<span class="tok-c">-- runCont (ev v) id == v.  (DNE holds HERE because we may set r := a, but it is</span>
+<span class="tok-c">-- NOT available uniformly in r — the constructive caveat.)</span>
+lower <span class="tok-o">::</span> (<span class="tok-k">forall</span> r<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> a
+lower t <span class="tok-o">=</span> t <span class="tok-k">id</span>
+
+<span class="tok-c">-- =====================================================================</span>
+<span class="tok-c">-- NATURALITY LAW.</span>
+<span class="tok-c">--</span>
+<span class="tok-c">--     ev_W . f  =  f** . ev_V          for all linear f : V -&gt; W</span>
+<span class="tok-c">--   i.e. in Haskell, for g :: a -&gt; b,</span>
+<span class="tok-c">--     ev . g    =  fmapDD g . ev       :: a -&gt; DoubleDual r b</span>
+<span class="tok-c">--</span>
+<span class="tok-c">-- Element chase (the discharge), both sides applied to a probe psi:</span>
+<span class="tok-c">--   (fmapDD g (ev v)) psi = (ev v)(pullback g psi) = (ev v)(psi . g)</span>
+<span class="tok-c">--                         = (psi . g) v = psi (g v)</span>
+<span class="tok-c">--   (ev (g v))        psi = psi (g v)</span>
+<span class="tok-c">-- Both reduce to  psi (g v).  QED — matches the general proof in §2.2.</span>
+<span class="tok-c">--</span>
+<span class="tok-c">-- This square — and ONLY this square — is what parametricity of the type</span>
+<span class="tok-c">--   forall r. a -&gt; (a -&gt; r) -&gt; r   hands you for free (the free theorem).</span>
+<span class="tok-c">-- It does NOT hand you: the Cont monad laws, iso-ness, uniqueness, or that</span>
+<span class="tok-c">-- ev_V is itself k-LINEAR. Haskell's 'forall r' is SET-naturality (over all</span>
+<span class="tok-c">-- types and all functions a-&gt;r); the mathematical ev lives in Vect_k where</span>
+<span class="tok-c">-- probes must be LINEAR. That ev_V is linear is a separate one-line check:</span>
+<span class="tok-c">--   ev(v+w) = ev v + ev w,  ev(c v) = c . ev v  (immediate, phi linear).</span>
+<span class="tok-c">-- =====================================================================</span>
+
+<span class="tok-c">-- Naturality as a QuickCheck property. Fix r = Int; sample the probe psi as a</span>
+<span class="tok-c">-- function-typed input (testing "equal on every psi" by sampling psi).</span>
+prop_naturality
+  <span class="tok-o">::</span> <span class="tok-t">Fun</span> <span class="tok-t">Int</span> <span class="tok-t">Char</span>            <span class="tok-c">-- g :: Int -&gt; Char  (an arbitrary arrow)</span>
+  <span class="tok-o">-&gt;</span> <span class="tok-t">Fun</span> <span class="tok-t">Char</span> <span class="tok-t">Int</span>            <span class="tok-c">-- psi :: Char -&gt; Int  (an arbitrary probe in W*)</span>
+  <span class="tok-o">-&gt;</span> <span class="tok-t">Int</span>                     <span class="tok-c">-- v :: Int  (the vector)</span>
+  <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_naturality (<span class="tok-t">Fn</span> g) (<span class="tok-t">Fn</span> psi) v <span class="tok-o">=</span>
+      (ev (g v)        <span class="tok-o">::</span> <span class="tok-t">DoubleDual</span> <span class="tok-t">Int</span> <span class="tok-t">Char</span>) psi
+   <span class="tok-o">==</span> (fmapDD g (ev v) <span class="tok-o">::</span> <span class="tok-t">DoubleDual</span> <span class="tok-t">Int</span> <span class="tok-t">Char</span>) psi
+   <span class="tok-c">-- both reduce to  psi (g v)</span>
+
+<span class="tok-c">-- The collapse / "double-negation elimination at r := a": lower . evPoly = id.</span>
+prop_collapse <span class="tok-o">::</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_collapse v <span class="tok-o">=</span> lower (evPoly v) <span class="tok-o">==</span> v
+
+<span class="tok-c">-- ---------------------------------------------------------------------</span>
+<span class="tok-c">-- The Cont r MONAD LAWS are a SEPARATE discharge — parametricity does NOT</span>
+<span class="tok-c">-- give them. Here ev = return; we test the unit laws to show they are EXTRA</span>
+<span class="tok-c">-- equations (proved by beta-reduction, not handed by the forall).</span>
+<span class="tok-c">--</span>
+<span class="tok-c">-- QuickCheck cannot sample arbitrary higher-order m :: (Int-&gt;Int)-&gt;Int, and</span>
+<span class="tok-c">-- the 'Fn' pattern is unidirectional (cannot CONSTRUCT a Fun). So we build all</span>
+<span class="tok-c">-- function-typed data from base-typed generators only, and test the unit laws</span>
+<span class="tok-c">-- on representable/return-like continuations. This is genuine evidence for the</span>
+<span class="tok-c">-- unit laws on the sampled shapes; FULL coverage of all Cont values is the</span>
+<span class="tok-c">-- separate beta-reduction proof, NOT what these props establish.</span>
+<span class="tok-c">-- ---------------------------------------------------------------------</span>
+
+bindCont <span class="tok-o">::</span> <span class="tok-t">DoubleDual</span> r a <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> <span class="tok-t">DoubleDual</span> r b) <span class="tok-o">-&gt;</span> <span class="tok-t">DoubleDual</span> r b
+bindCont m f <span class="tok-o">=</span> \k <span class="tok-o">-&gt;</span> m (\a <span class="tok-o">-&gt;</span> f a k)
+
+<span class="tok-c">-- left unit:  ev a &gt;&gt;= f  ==  f a            (return is a left unit), r = Int, b = Int.</span>
+<span class="tok-c">-- f is a total a -&gt; ((Int-&gt;Int)-&gt;Int) built from a base-typed Fun on a PAIR;</span>
+<span class="tok-c">-- 'Fn' is used only as a PATTERN, never as a constructor.</span>
+prop_leftUnit <span class="tok-o">::</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Fun</span> (<span class="tok-t">Int</span>, <span class="tok-t">Int</span>) <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Fun</span> <span class="tok-t">Int</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_leftUnit a (<span class="tok-t">Fn</span> f2) (<span class="tok-t">Fn</span> k) <span class="tok-o">=</span>
+  <span class="tok-k">let</span> f x <span class="tok-o">=</span> \kk <span class="tok-o">-&gt;</span> f2 (x, kk 0)   <span class="tok-c">-- any total a -&gt; ((Int-&gt;Int)-&gt;Int)</span>
+  <span class="tok-k">in</span> bindCont (ev a) f k <span class="tok-o">==</span> f a k
+
+<span class="tok-c">-- right unit: m &gt;&gt;= ev   ==  m               (return is a right unit).</span>
+<span class="tok-c">-- Checked on a REPRESENTABLE / return-like m (m = \kk -&gt; kk (h 0)), since</span>
+<span class="tok-c">-- QuickCheck cannot sample arbitrary higher-order m. The general law is the</span>
+<span class="tok-c">-- separate beta-reduction proof; this does NOT claim full coverage.</span>
+prop_rightUnit <span class="tok-o">::</span> <span class="tok-t">Fun</span> <span class="tok-t">Int</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Fun</span> <span class="tok-t">Int</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_rightUnit (<span class="tok-t">Fn</span> h) (<span class="tok-t">Fn</span> k) <span class="tok-o">=</span>
+  <span class="tok-k">let</span> m <span class="tok-o">=</span> \kk <span class="tok-o">-&gt;</span> kk (h 0)
+  <span class="tok-k">in</span> bindCont m ev k <span class="tok-o">==</span> m k
+
+<span class="tok-c">-- PROBLEM 6 (triangle identity), monomorphic value-level check:</span>
+<span class="tok-c">-- triangleLHS phi v  unfolds to  phi v, i.e. the identity on functionals.</span>
+<span class="tok-c">-- (Always true — the snake of the self-adjunction — even where ev is not iso.)</span>
+triangleLHS <span class="tok-o">::</span> <span class="tok-k">forall</span> a r<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> r)
+triangleLHS phi <span class="tok-o">=</span> \v <span class="tok-o">-&gt;</span> (ev v) phi          <span class="tok-c">-- (ev v) phi = phi v  ==&gt; = phi</span>
+
+<span class="tok-c">-- No compiler on this box: run on play.haskell.org with</span>
+<span class="tok-c">--   quickCheck prop_naturality / prop_collapse / prop_leftUnit / prop_rightUnit</span>
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  quickCheck prop_naturality
+  quickCheck prop_collapse
+  quickCheck prop_leftUnit
+  quickCheck prop_rightUnit</code></pre>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>Pragmas required.</strong> <code>RankNTypes</code> is <strong>genuinely required</strong>, for the inner rank-2 quantifier in <code>evPoly</code>/<code>lower</code> (a <code>forall r.</code> stored <em>inside</em> a function type — Haskell2010 cannot express it). <code>triangleLHS</code>'s signature <code>forall a r. ...</code> only exercises <strong><code>ExplicitForAll</code></strong> — no inner binder actually scopes <code>a</code> or <code>r</code> in its body — and <code>ExplicitForAll</code> is subsumed by <code>ScopedTypeVariables</code>, so that pragma is <em>sufficient but not load-bearing for scoping</em> there; it is enabled merely so the explicit <code>forall</code> parses. The <em>monomorphic</em> core (<code>ev</code>, <code>fmapDD</code>, <code>pullback</code>, <code>bindCont</code>) is Haskell2010 and needs neither pragma; the pragmas are load-bearing only for the <code>forall</code>-stored terms <code>evPoly</code>/<code>lower</code>.</p>
+  </div>
+
+  <p><strong>What <code>forall r</code> encodes, precisely.</strong> Promote <code>ev</code> to <code>forall r. a -&gt; (a -&gt; r) -&gt; r</code>. The CoYoneda collapse specialised at <code>f = Identity</code> gives <code>forall r. (a -&gt; r) -&gt; r ≅ a</code>: the fully polymorphic double dual is <em>already</em> an isomorphism, the type-level shadow of "finite dimension." Parametricity (the free theorem) hands you <strong>exactly the naturality square and nothing more</strong> — <code>ev . g = fmapDD g . ev</code>. <strong>That is all parametricity proves.</strong> It does <em>not</em> prove the monad laws (separate $\beta$-reduction, tested above), nor invertibility/iso (needs finite dimension, which Haskell types cannot express), nor linearity of <code>ev_V</code> (Set-naturality is over <em>all</em> functions, not just linear ones), nor uniqueness <code>t = ev</code> (a separate Yoneda argument: instantiate the free theorem cleverly, or run Yoneda at the representable <code>(- -&gt; r)</code>). This is the same discipline as Lesson 0007: the <code>forall</code> forces <em>naturality and the representation</em>, never the <em>laws</em> or <em>uniqueness</em>.</p>
+
+  <h2>4. The software-engineering case study: a record is the answers it gives every probe</h2>
+
+  <p>Work in $\mathbf{Vect}_k$ with <strong>finite-dimensional</strong> spaces (we deliberately <em>stay</em> finite-dimensional; §2.5 says what breaks otherwise). The variance table from §2.1 is in force: <code>Id</code> covariant, <code>(-)*</code> contravariant (pullback $f^*(\psi)=\psi\circ f$), <code>(-)**</code> covariant.</p>
+
+  <p><strong>Domain: a feature-store + model-scoring pipeline</strong> — the spine of any production ML inference service (a fraud scorer, an ad-ranker, a recommender).</p>
+
+  <table>
+    <thead>
+      <tr><th>Category-theoretic object</th><th>Engineering artifact</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Vector space <code>V</code> (basis = feature schema <code>S_V</code>)</td><td>The <strong>feature space</strong> at schema version <code>V</code>: a record is a vector <code>v</code>, one coordinate per feature.</td></tr>
+      <tr><td>Covector <code>φ ∈ V*</code> (functional <code>V → k</code>)</td><td>A <strong>linear scorer / probe</strong>: a trained linear model or feature aggregator that reads a record and returns a number <code>k = ℝ</code>.</td></tr>
+      <tr><td>Linear map <code>f : V → W</code></td><td>A <strong>schema migration / featurizer</strong>: re-encoding records from schema <code>V</code> into <code>W</code> (one-hot remap, PCA projection, add/drop/combine columns) — <em>linear</em> when it is an affine-free remap.</td></tr>
+      <tr><td>Pullback <code>f* : W* → V*</code></td><td><strong>Model translation</strong>: given a scorer trained on the <em>new</em> schema <code>W</code>, <code>f*</code> produces the equivalent scorer <em>as if it read the old schema</em> <code>V</code> (precompose with the migration).</td></tr>
+      <tr><td><code>ev_V : V → V**</code></td><td>The <strong>serving view of a record</strong>: the record reified as the dictionary of scores it produces against every probe — what a <em>materialized feature/score cache</em> literally is.</td></tr>
+    </tbody>
+  </table>
+
+  <p><code>ev_V(v)</code> is the record-as-its-own-answer-sheet. A row in your online feature cache keyed by <em>(record, model) → score</em> <strong>is</strong> <code>ev_V(v)</code> partially applied: it stores <code>φ ↦ φ(v)</code>.</p>
+
+  <p><strong>The two commuting paths.</strong> Take a record <code>v</code> at old schema <code>V</code>, a migration <code>f : V → W</code>:</p>
+
+  <ul>
+    <li><strong>convert-then-compute:</strong> migrate the record first (<code>f</code>), then take its serving view (<code>ev_W</code>). "Re-featurize the raw row, then cache its scores."</li>
+    <li><strong>compute-then-convert:</strong> take the serving view of the raw record (<code>ev_V</code>), then push it through <code>f**</code>. "Cache the raw row's scores, then transport the cache through the migration."</li>
+  </ul>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge</span>
+    <p><strong>Naturality law, in domain words:</strong> <code>ev_W ∘ f = f** ∘ ev_V</code> — <strong>"Migrate-then-serve = serve-then-migrate."</strong> Equivalently, for every probe <code>ψ ∈ W*</code>: <code>ψ(f(v)) = (f*ψ)(v)</code> — <em>which is literally the definition of the pullback <code>f*</code>.</em> The naturality square is the global, basis-free statement that "the model means the same thing before and after you move the schema underneath it." This is the invariant a feature platform lives or dies on: the cached/served score must not depend on which side of the migration boundary you computed it.</p>
+  </div>
+
+  <p><strong>The bug.</strong> The lethal version uses the <strong>non-natural foil</strong> <code>μ : V → V*</code> — identifying a record with a model <em>via a fixed basis</em>, i.e. treating the raw feature columns of schema <code>V</code> as the model's coefficient slots, positionally:</p>
+
+<pre><code>score <span class="tok-o">=</span> Σ_i  coeff[i] <span class="tok-o">*</span> feature[i]      <span class="tok-c">-- positional dot product</span></code></pre>
+
+  <p>This typechecks, is <code>O(n)</code>, and is what everyone writes. It <strong>passes unit tests</strong> because in a <em>single fixed schema</em> <code>V</code>, <code>μ_V</code> and <code>ev_V</code> agree on the nose — every fixture is built and scored under one schema. It <strong>fails in integration</strong>: introduce a migration <code>f</code> that reorders, inserts, or recombines columns (the offline trainer emits coefficients sorted-by-name; the online featurizer emits columns in insertion order). The <em>natural</em> path <code>f*</code> transports the model correctly; the <em>positional</em> path silently re-pairs <code>coeff[i]</code> with the wrong <code>feature[i]</code>, because <code>μ_W ∘ f ≠ f** ∘ μ_V</code> (precisely the meaning of "not natural"). The manifestation: classic <strong>training/serving skew</strong> — offline AUC 0.91, online scores quietly degraded by a one-column shift, no exception ever thrown (the type <code>[Double]</code> is preserved, the dot product is total), detected weeks later as a metrics regression that bisects to a PR that "only added a column."</p>
+
+  <p><strong>The refactor naturality licenses.</strong> Because <code>ev_W ∘ f = f** ∘ ev_V</code>, you may <strong>hoist the migration across the scoring boundary</strong>: pre-migrate records once (<code>f</code>) and serve from <code>W</code> (a pure latency refactor, not a behavior change), and <strong>consolidate caches</strong> (a <code>V</code>-keyed and a <code>W</code>-keyed score cache need not both be maintained; <code>f**</code> transports one into the other losslessly). The fix is to make scoring go through the <strong>functorial pullback <code>f*</code> (basis-free)</strong> — a probe is a <em>function</em> <code>V -&gt; k</code>, not a coefficient <em>list</em> — so the naturality square becomes a free theorem and a property test pins the audit trail to CI:</p>
+
+<pre><code>prop_serveMigrateCommutes <span class="tok-o">::</span> <span class="tok-t">Vec</span> <span class="tok-t">V</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Migration</span> <span class="tok-t">V</span> <span class="tok-t">W</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Probe</span> <span class="tok-t">W</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_serveMigrateCommutes v f psi <span class="tok-o">=</span>
+     evW (apply f v)  psi              <span class="tok-c">-- migrate-then-serve</span>
+  <span class="tok-o">==</span> evV v            (pullback f psi) <span class="tok-c">-- serve-then-migrate</span></code></pre>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>Scope discipline (house rule).</strong> Parametricity of <code>ev</code> gives the naturality square <em>only</em>. It does not prove (a) <code>ev_V</code> injective/iso — that needs the finite-dimension argument of §2.5; (b) that your <code>Probe</code> instances are <em>linear</em> (a <code>Probe</code> could be any <code>V -&gt; k</code>; linearity is a separate law you must test, exactly as lens <em>lawfulness</em> was separate from the lens <em>type</em> in Lesson 0007); (c) uniqueness of <code>f</code> given <code>f*</code>. Each is a separate discharge.</p>
+  </div>
+
+  <p><strong>Second domain (brief): serialization / wire-format round-trips.</strong> Let <code>V</code> be an in-memory value, <code>V*</code> the accessors/getters, <code>V**</code> "the value reconstructed from all its accessor readings." <code>ev_V(v)</code> serializes <code>v</code> to a record of all field reads; a version migration <code>f : V → W</code> (proto renames, added optional fields) has pullback <code>f*</code> = "read a new-schema field off an old value." Naturality <code>ev_W ∘ f = f** ∘ ev_V</code> is <strong>"migrate-then-serialize = serialize-then-migrate."</strong> The non-natural foil is positional/tag-by-ordinal serialization (protobuf by field <em>position</em> instead of tag <em>number</em>): works in one version, silently misaligns the moment a field is inserted — the same skew bug in a different costume. Tag <em>numbers</em> (a basis-free pairing) restore naturality; field <em>positions</em> (a chosen basis) destroy it.</p>
+
+  <h2>5. The cross-field web</h2>
+
+  <p>Each line is the <em>same arrow</em> $x \mapsto (\text{probe} \mapsto \text{probe}(x))$ — an object reconstructed from its responses to all probes — not a loose analogy.</p>
+
+  <h3>(a) Yoneda lemma proper, and why $\mathrm{ev}$ <em>is</em> a Yoneda component</h3>
+  <p>The covariant Yoneda lemma states, for $F:\mathcal C\to\mathbf{Set}$ and object $A$, $\mathrm{Nat}(\mathcal C(A,-),F)\cong F(A)$, naturally in $A$ and $F$, via $\alpha\mapsto \alpha_A(\mathrm{id}_A)$. The contravariant reading at the representable $\mathrm{Hom}(-,k)=(-)^*$ gives $V^{**}=\mathrm{Hom}(\mathrm{Hom}(V,k),k)$, and $\mathrm{ev}_V(v)$ = "evaluate the universal element at $v$" is the Yoneda map. Concretely $\mathrm{ev}$ is the <em>same</em> $(\lambda t.\,t\,\mathrm{id})$ collapse Yukita §7.5.4 uses for <code>forall b. (a-&gt;b)-&gt;f b ≅ f a</code>. There, <code>\t -&gt; t id</code>; here, <code>\v -&gt; \phi -&gt; phi v</code>. Both are "feed the universal element." "A vector = how it answers every functional" is literally "an object = how it maps to every other," and reflexivity = the embedding being full and faithful.</p>
+
+  <h3>(b) The Yoneda embedding $A\mapsto \mathrm{Hom}(-,A)$</h3>
+  <p>The embedding $\mathcal C^{\mathrm{op}}\hookrightarrow[\mathcal C,\mathbf{Set}]$ is <em>fully faithful</em>. The double dual is the embedding's <em>square</em>. Faithfulness is what makes $\mathrm{ev}_V$ injective for every $V$; reflexive objects are those recovered by the embedding, exactly as finite-dim spaces are recovered by $(-)^{**}$.</p>
+
+  <h3>(c) The $\mathrm{Hom}(-,r)\dashv\mathrm{Hom}(-,r)$ self-adjunction, $\mathrm{ev}$ as its unit</h3>
+  <p>The contravariant $G=\mathrm{Hom}(-,r):\mathcal C^{\mathrm{op}}\to\mathcal C$ is <strong>self-adjoint on the right</strong> ($G^{\mathrm{op}}\dashv G$): there is a natural iso $\mathcal C(A, G B)\cong\mathcal C(B, G A)$ (both = bilinear pairings into $r$). The <strong>unit</strong> is precisely $\eta_A=\mathrm{ev}_A : A \to A^{**}$. The triangle identity reduces to $G(\mathrm{ev}_A)\circ \mathrm{ev}_{GA}=\mathrm{id}_{GA}$ — <em>the dual of evaluation undoes evaluation on $A^*$</em>, i.e. a covector is always reflexive even when $A$ is not.</p>
+  <div class="callout law">
+    <span class="label">The triangle identity holds even where $\mathrm{ev}$ is not iso</span>
+    <p>This triangle identity is <em>always</em> true (it is the snake of the adjunction), even where $\mathrm{ev}$ is not iso — so an adjunction unit can be a non-iso natural transformation, and $(-)^{**}$ is <em>not idempotent as a monad</em> unless you restrict to the reflexive objects, which are exactly <strong>the fixed points of the unit</strong> (the objects on which $\mathrm{ev}_V$ is an iso). (Beware: the <em>Eilenberg–Moore algebras</em> of the double-dualization monad are <strong>not</strong> in general the same as the reflexive objects — an algebra map $TA\to A$ need not be $\mathrm{ev}^{-1}$, and there can be more algebras than reflexive spaces; we make only the narrower fixed-point claim.) An adjunction unit is, by definition, a natural transformation $\mathrm{Id}\Rightarrow GF$; that is the <em>structural</em> reason $\mathrm{ev}$ is natural, independent of the §2.2 element-chase.</p>
+  </div>
+
+  <h3>(d) The continuation monad $\mathrm{Cont}\,r$, CPS, double-negation</h3>
+  <p>Set $r=k$: $V^{**}=((V\to k)\to k)=\mathrm{Cont}\,k\;V$, the continuation monad, whose <code>return = \v -&gt; \phi -&gt; phi v</code> is <strong>identical, on the nose, to $\mathrm{ev}$</strong>. CPS programming <em>is</em> "compute with a value by handing it its future <code>k</code>," the operational face of "a vector is how it answers every probe." Under Curry–Howard with $k=\bot$ (the empty type), $V^* = \neg V$ and $V^{**}=\neg\neg V$; $\mathrm{ev}:V\to\neg\neg V$ is <strong>double-negation introduction</strong> $P\to\neg\neg P$. Its non-invertibility in general ($\neg\neg P\not\to P$ intuitionistically; $V^{**}\not\cong V$ in infinite dimension) is the same phenomenon in two mirrors — the iso would be the (classically valid, constructively unavailable) double-negation <em>elimination</em>. (<code>runCont (ev v) id</code> recovers <code>v</code> because the collapse uses <code>r := a</code>; it is <em>not</em> available uniformly in <code>r</code>.)</p>
+
+  <h3>(e) Ends/coends as the home of $\mathrm{Nat}(-,-)$</h3>
+  <p>$\mathrm{Nat}(F,G)=\int_{x} \mathrm{Hom}(Fx,Gx)$, the universal wedge whose wedge condition <em>is</em> the naturality square. In Haskell $\int_x p\,x\,x = $ <code>forall x. p x x</code>, so the type <code>forall v. v -&gt; (v -&gt; k) -&gt; k</code> is literally an <em>end</em>, and the free theorem you extract is the <em>wedge/naturality</em> condition — and <strong>only</strong> that. This is <em>why</em> the uniqueness in Problem 5 is structural, not lucky. (House rule, enforced: parametricity hands you the naturality square gratis; it does <strong>not</strong> hand you the monad laws, uniqueness, or invertibility — each a separate theorem.)</p>
+
+  <h3>(f) Reflexive spaces in functional analysis</h3>
+  <p>Drop to $k=\mathbb R$ or $\mathbb C$, work in $\mathbf{Ban}$ (Banach spaces, bounded linear maps); $V^*$ is the <em>continuous</em> dual with the operator norm. $\mathrm{ev}_V:V\to V^{**}$ is always a linear <strong>isometric</strong> embedding (Hahn–Banach attains $\|v\|$, so $\|\mathrm{ev}_V v\|=\|v\|$). $V$ is <strong>reflexive</strong> exactly when $\mathrm{ev}_V$ is <em>onto</em>. Reflexive: Hilbert spaces, $\ell^p,L^p$ for $1&lt;p&lt;\infty$. <strong>Not</strong> reflexive: $c_0$, $\ell^1$ (its dual is $\ell^\infty$, whose dual is strictly larger), $L^1[0,1]$, $C[0,1]$. The categorical statement: $\mathrm{ev}$ is a natural transformation on all of $\mathbf{Ban}$, a natural <em>iso</em> only on the full subcategory of reflexive spaces — the analytic twin of "finite-dimensional."</p>
+
+  <h3>(g) Pontryagin duality</h3>
+  <p>For locally compact abelian groups, $G\cong\hat{\hat G}$ via $g\mapsto(\chi\mapsto\chi(g))$ — the <em>same</em> double-evaluation, here a genuine natural iso (no finiteness needed, because the dual stays in the category of LCA groups, restoring the parity $\mathbf{Vect}$ lost in infinite dimension).</p>
+
+  <h3>(h) Stone / Gelfand duality</h3>
+  <p>A point is reconstructed as $\mathrm{ev}$ against all (Boolean / continuous-function) homomorphisms to the dualizing object ($2$, resp. $\mathbb C$); a space embeds into the double-dual of its algebra of probes, iso on the sober/compact reflexive part.</p>
+
+  <h3>(i) Tannaka–Krein</h3>
+  <p>A group/algebra is reconstructed as the natural automorphisms of its own fiber functor — $g\mapsto(\text{representation}\mapsto\text{how }g\text{ acts})$ is double-evaluation one categorical level up.</p>
+
+  <h3>(j) Probability — a measure is how it integrates test functions</h3>
+  <p>$\mu\mapsto(f\mapsto\int f\,d\mu)$ embeds measures into the double dual of $C_b$; the weak topology and the Riesz representation theorem are the "when is $\mathrm{ev}$ onto / iso" question for this pairing.</p>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">Why can $\mathrm{ev}:\mathrm{Id}\Rightarrow(-)^{**}$ even be written as a natural transformation of endofunctors, while $\mathrm{Id}\Rightarrow(-)^*$ cannot?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Because $(-)^*$ is not a functor at all</button></li>
+      <li><button class="quiz-option">Because $\mathrm{ev}_V$ happens to be injective</button></li>
+      <li><button class="quiz-option">Because $(-)^{**}$ is covariant (two contravariant flips cancel), so both endpoints are covariant endofunctors $\mathbf{Vect}_k\to\mathbf{Vect}_k$</button></li>
+      <li><button class="quiz-option">Because the spaces are finite-dimensional</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right — the single star lands in the op-category (contravariant); the double star brings you home (covariant). Only then does Id ⇒ (-)** type-check as an endofunctor transformation, before any naturality is tested."
+      data-wrong="It's the variance parity: (-)* is contravariant (Vect^op → Vect), so Id ⇒ (-)* is not even well-formed. (-)** composes two flips and is covariant, so both endpoints are covariant endofunctors and the square type-checks. This holds in every dimension."></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">On which category is $\mathrm{ev}$ a natural <em>isomorphism</em>, and why does it fail to be one elsewhere?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">On all of $\mathbf{Vect}_k$; the naturality square always commutes so it is always iso</button></li>
+      <li><button class="quiz-option">On $\mathbf{FdVect}_k$; in infinite dimension $\mathrm{ev}_V$ stays injective and natural but is never surjective (a cardinality gap, $\dim V^{**}&gt;\dim V$)</button></li>
+      <li><button class="quiz-option">On $\mathbf{FdVect}_k$; in infinite dimension the naturality square stops commuting</button></li>
+      <li><button class="quiz-option">Only on Hilbert spaces, because of the inner product</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Exactly. Naturality is unconditional; what breaks in infinite dimension is invertibility — Erdős–Kaplansky gives dim V* = |k|^{dim V} > dim V, so ev_V can only embed, never surject. The obstruction is cardinality, not naturality."
+      data-wrong="The square commutes in every dimension — naturality never fails. What fails infinitely is surjectivity: dim V** > dim V strictly (Erdős–Kaplansky), so ev_V is a proper embedding. Iso holds exactly on FdVect_k."></div>
+  </div>
+
+  <div class="quiz" data-answer="3">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">In Haskell, the polymorphic <code>ev :: forall r. a -&gt; (a -&gt; r) -&gt; r</code> hands you, for free via parametricity:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">The full <code>Cont r</code> monad laws</button></li>
+      <li><button class="quiz-option">That <code>ev_V</code> is invertible (an isomorphism)</button></li>
+      <li><button class="quiz-option">That <code>ev_V</code> is $k$-linear</button></li>
+      <li><button class="quiz-option">Exactly the naturality square <code>ev . g = fmapDD g . ev</code>, and nothing more</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Correct — the free theorem is the naturality/wedge condition only. Monad laws need separate β-reduction, iso needs finite dimension (inexpressible in Haskell types), and linearity is a separate check because Set-naturality ranges over all functions, not just linear probes."
+      data-wrong="Parametricity gives the naturality square and only that. The monad laws are separate β-reduction; invertibility needs finite dimension; linearity is extra because Haskell's forall is Set-naturality over all functions a→r, not linear ones."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 15 minutes · run the double dual and watch naturality hold</span>
+    <p>Paste the complete module below, then in <code>main</code> watch naturality, the collapse, and the <code>Cont</code> unit laws all check. The point to feel: the naturality property reduces both paths to <code>psi (g v)</code>, exactly the abstract $\psi(f(v))$ of §2.2 — while <code>prop_collapse</code> exercises the "double-negation elimination at <code>r := a</code>" that is <em>not</em> available uniformly in <code>r</code>.</p>
+<pre><code><span class="tok-o">{-# LANGUAGE RankNTypes #-}</span>
+<span class="tok-o">{-# LANGUAGE ScopedTypeVariables #-}</span>
+
+<span class="tok-k">module</span> <span class="tok-t">DoubleDual</span> <span class="tok-k">where</span>
+
+<span class="tok-k">import</span> <span class="tok-t">Test.QuickCheck</span>
+
+<span class="tok-k">type</span> <span class="tok-t">Dual</span> r a <span class="tok-o">=</span> a <span class="tok-o">-&gt;</span> r
+
+pullback <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> <span class="tok-t">Dual</span> r b <span class="tok-o">-&gt;</span> <span class="tok-t">Dual</span> r a
+pullback f phi <span class="tok-o">=</span> phi <span class="tok-o">.</span> f                    <span class="tok-c">-- f*(phi) = phi . f</span>
+
+<span class="tok-k">type</span> <span class="tok-t">DoubleDual</span> r a <span class="tok-o">=</span> (a <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> r
+
+fmapDD <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> <span class="tok-t">DoubleDual</span> r a <span class="tok-o">-&gt;</span> <span class="tok-t">DoubleDual</span> r b
+fmapDD f dd <span class="tok-o">=</span> \psi <span class="tok-o">-&gt;</span> dd (pullback f psi)
+
+ev <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">DoubleDual</span> r a
+ev v <span class="tok-o">=</span> \k <span class="tok-o">-&gt;</span> k v                            <span class="tok-c">-- "answer every probe k at v"</span>
+
+evPoly <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> (<span class="tok-k">forall</span> r<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> r)
+evPoly v <span class="tok-o">=</span> \k <span class="tok-o">-&gt;</span> k v
+
+lower <span class="tok-o">::</span> (<span class="tok-k">forall</span> r<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> a
+lower t <span class="tok-o">=</span> t <span class="tok-k">id</span>
+
+prop_naturality
+  <span class="tok-o">::</span> <span class="tok-t">Fun</span> <span class="tok-t">Int</span> <span class="tok-t">Char</span>            <span class="tok-c">-- g :: Int -&gt; Char</span>
+  <span class="tok-o">-&gt;</span> <span class="tok-t">Fun</span> <span class="tok-t">Char</span> <span class="tok-t">Int</span>            <span class="tok-c">-- psi :: Char -&gt; Int  (probe in W*)</span>
+  <span class="tok-o">-&gt;</span> <span class="tok-t">Int</span>                     <span class="tok-c">-- v :: Int</span>
+  <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_naturality (<span class="tok-t">Fn</span> g) (<span class="tok-t">Fn</span> psi) v <span class="tok-o">=</span>
+      (ev (g v)        <span class="tok-o">::</span> <span class="tok-t">DoubleDual</span> <span class="tok-t">Int</span> <span class="tok-t">Char</span>) psi
+   <span class="tok-o">==</span> (fmapDD g (ev v) <span class="tok-o">::</span> <span class="tok-t">DoubleDual</span> <span class="tok-t">Int</span> <span class="tok-t">Char</span>) psi
+
+prop_collapse <span class="tok-o">::</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_collapse v <span class="tok-o">=</span> lower (evPoly v) <span class="tok-o">==</span> v
+
+bindCont <span class="tok-o">::</span> <span class="tok-t">DoubleDual</span> r a <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> <span class="tok-t">DoubleDual</span> r b) <span class="tok-o">-&gt;</span> <span class="tok-t">DoubleDual</span> r b
+bindCont m f <span class="tok-o">=</span> \k <span class="tok-o">-&gt;</span> m (\a <span class="tok-o">-&gt;</span> f a k)
+
+prop_leftUnit <span class="tok-o">::</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Fun</span> (<span class="tok-t">Int</span>, <span class="tok-t">Int</span>) <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Fun</span> <span class="tok-t">Int</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_leftUnit a (<span class="tok-t">Fn</span> f2) (<span class="tok-t">Fn</span> k) <span class="tok-o">=</span>
+  <span class="tok-k">let</span> f x <span class="tok-o">=</span> \kk <span class="tok-o">-&gt;</span> f2 (x, kk 0)
+  <span class="tok-k">in</span> bindCont (ev a) f k <span class="tok-o">==</span> f a k
+
+prop_rightUnit <span class="tok-o">::</span> <span class="tok-t">Fun</span> <span class="tok-t">Int</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Fun</span> <span class="tok-t">Int</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_rightUnit (<span class="tok-t">Fn</span> h) (<span class="tok-t">Fn</span> k) <span class="tok-o">=</span>
+  <span class="tok-k">let</span> m <span class="tok-o">=</span> \kk <span class="tok-o">-&gt;</span> kk (h 0)
+  <span class="tok-k">in</span> bindCont m ev k <span class="tok-o">==</span> m k
+
+triangleLHS <span class="tok-o">::</span> <span class="tok-k">forall</span> a r<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> r)
+triangleLHS phi <span class="tok-o">=</span> \v <span class="tok-o">-&gt;</span> (ev v) phi          <span class="tok-c">-- (ev v) phi = phi v  ==&gt; = phi</span>
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  quickCheck prop_naturality
+  quickCheck prop_collapse
+  quickCheck prop_leftUnit
+  quickCheck prop_rightUnit</code></pre>
+    <p>No local GHC on this box — paste into <a href="https://play.haskell.org">https://play.haskell.org</a> and Run. (Reasoning-verified, not yet compiler-checked.)</p>
+  </div>
+
+  <h2>Problems</h2>
+  <ol>
+    <li><strong>Naturality for free.</strong> Without choosing a basis, prove $f^{**}\circ\mathrm{ev}_V=\mathrm{ev}_W\circ f$ by unfolding both sides as functionals applied to an arbitrary $\psi\in W^*$ (the §2.2 chase). Then identify which step in the Haskell <code>prop_naturality</code> is the line "both reduce to <code>psi (g v)</code>." (This "for free" is exactly the free naturality square of <code>0005-natural-transformations.html</code>.)</li>
+    <li><strong>The foil dies twice.</strong> For $\mu_V:V\to V^*$ sending a basis to its dual basis, exhibit (a) the variance obstruction (why no commuting square is even writable) and (b) a concrete $f$ on $k^2$ for which $\mu_W\circ f\neq f^*\circ\mu_V$. Conclude that pointwise iso $\neq$ natural iso.</li>
+    <li><strong>Infinite-dimensional gap.</strong> For $V=k^{(\omega)}$ (eventually-zero sequences) show $V^*\cong k^\omega$ and hence $\dim V^{**}&gt;\dim V$, so $\mathrm{ev}_V$ is injective but not surjective. Verify the naturality square still commutes. (Banach twin: do the same for $c_0$ in $\mathbf{Ban}$ — see §5(f) and Brezis.)</li>
+    <li><strong>Reflexive Banach spaces.</strong> Show $\mathrm{ev}_V$ is isometric (Hahn–Banach) and that $\ell^1$ is not reflexive while $\ell^2$ is. State the categorical reading: natural transformation on all of $\mathbf{Ban}$, natural iso on the reflexive subcategory.</li>
+    <li><strong>Uniqueness via Yoneda / the end.</strong> Using the free theorem for <code>forall r. a -&gt; (a -&gt; r) -&gt; r</code> (the end $\int_r \mathrm{Hom}(a,(a\to r)\to r)$), show any inhabitant equals <code>ev</code>. Identify the two halves: parametricity forces <em>naturality/representation</em>; the clever instantiation forces <em>uniqueness</em> — neither forces the monad laws (cf. <code>0006-the-yoneda-lemma.html</code>).</li>
+    <li><strong>Triangle identity of the self-adjunction.</strong> Prove $G(\mathrm{ev}_A)\circ\mathrm{ev}_{GA}=\mathrm{id}_{GA}$ for $G=\mathrm{Hom}(-,r)$, and confirm <code>triangleLHS</code> reduces to the identity on functionals. Explain why this snake holds even where $\mathrm{ev}$ is not an iso, and why that means $(-)^{**}$ is non-idempotent as a monad off the reflexive objects.</li>
+  </ol>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and ask the book</span>
+    <p><strong>Mac Lane, <em>Categories for the Working Mathematician</em></strong> — the double-dual is the founding running example of "natural" vs "merely isomorphic"; §III.1 (natural transformations), §IV (adjunctions), §IX (ends/coends). Pair with <strong>Awodey §8 (Yoneda)</strong> for the cleanest statement that the single dual is not natural while the double dual is, finite-dimensional caveat explicit.</p>
+    <p><strong>Yukita, <em>Category Theory Using Haskell</em></strong> grounds this room: natural transformations are §1.6 (Def 1.9); the Yoneda lemma and embedding are §7.2–7.3; the CoYoneda collapse / reverse-engineering polymorphic functions (the <code>\t -&gt; t id</code> move that <code>ev</code> instances) is §7.5. Yukita does <strong>not</strong> reach reflexive spaces or <code>Cont</code>, so pair with CTFP. Ask the notebook directly:</p>
+<pre><code>notebooklm ask <span class="tok-s">"how does the book define natural transformations and prove the Yoneda lemma?"</span></code></pre>
+    <p><strong>CTFP §2.5 "The Yoneda Lemma"</strong> and <strong>§2.6 "Yoneda Embedding"</strong> (<code>src/content/2.5/the-yoneda-lemma.tex</code>, <code>src/content/2.6/yoneda-embedding.tex</code>; §2.6 ties the embedding to continuations); <strong>CTFP §3.2 "Adjunctions"</strong>, <strong>§3.6</strong> (adjunction-to-monad), <strong>§3.10</strong> (ends/coends) for the unit/counit and triangle identities behind Problem 6 — the <code>Cont</code> monad arises as the monad of this self-adjunction. <strong>Brezis, <em>Functional Analysis</em></strong> for the reflexive/separable-space chapter behind Problems 3–4.</p>
+  </div>
+
+  <p class="ask-teacher">📣 You can now point at $\mathrm{ev}_V$ and name its four faces — bidual embedding, adjunction unit, <code>Cont</code> <code>return</code>, double-negation intro — and say precisely where it is natural (always), iso (finite dim / reflexive), and neither. Next door, <strong>Room 2 · The determinant</strong> turns the same naturality discipline on a functor you compute every day: <a href="02-the-determinant.html">02-the-determinant.html</a>.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li id="s1">Saunders Mac Lane, <em>Categories for the Working Mathematician</em> — §III.1 (natural transformations; the double-dual as the motivating "natural" vs "merely isomorphic" example), §IV (adjunctions, units/counits, triangle identities), §IX (ends/coends).</li>
+      <li id="s2">Steve Awodey, <em>Category Theory</em>, §8 (Yoneda) — single dual not natural, double dual natural, with the finite-dimensional caveat explicit.</li>
+      <li id="s3">Yukita, <em>Category Theory Using Haskell</em> — §1.6 Def 1.9 (natural transformations), §7.2–7.3 (Yoneda lemma and embedding), §7.5 (CoYoneda collapse / reverse-engineering polymorphic functions; the <code>\t -&gt; t id</code> move). Notebook <code>72491380</code>. Does not reach reflexive spaces or <code>Cont</code>.</li>
+      <li id="s4">Bartosz Milewski, <em>Category Theory for Programmers</em> — §2.5 "The Yoneda Lemma" (<code>src/content/2.5/the-yoneda-lemma.tex</code>), §2.6 "Yoneda Embedding" (<code>src/content/2.6/yoneda-embedding.tex</code>; embedding ↔ continuations), §3.2 "Adjunctions", §3.6 (adjunction-to-monad), §3.10 (ends/coends) — the <code>Cont</code> monad as the monad of the $\mathrm{Hom}(-,r)$ self-adjunction.</li>
+      <li id="s5">Haïm Brezis, <em>Functional Analysis, Sobolev Spaces and Partial Differential Equations</em> — reflexive/separable spaces; the Banach-space incarnation of Problems 3–4 (isometric embedding, $\ell^1$/$c_0$ non-reflexive, $\ell^p$ reflexive for $1&lt;p&lt;\infty$).</li>
+      <li id="s6">In-house bridges: <a href="../0005-natural-transformations.html">0005-natural-transformations.html</a> (the free naturality square — Problem 1's "for free"), <a href="../0006-the-yoneda-lemma.html">0006-the-yoneda-lemma.html</a> (CPS / <code>forall</code>-uniqueness — Problem 5's two halves), <a href="../0007-lenses-are-natural-transformations.html">0007-lenses-are-natural-transformations.html</a> (laws-vs-type discipline).</li>
+    </ol>
+    <div class="nav-row">
+      <a href="00-overview.html">◂ Overview · Basic Notions of Natural Transformations</a>
+      <a href="02-the-determinant.html">Next · Room 2: The determinant ▸</a>
+    </div>
+  </div>
+
+  <script src="../../assets/quiz.js"></script>
+</main>
+</body>
+</html>

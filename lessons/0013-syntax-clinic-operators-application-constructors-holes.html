@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interlude · Syntax clinic — operators, application, constructors, holes</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">Interlude · Haskell syntax clinic</p>
+    <h1>Syntax clinic — operators, application, constructors, holes</h1>
+    <p class="subtitle">Four lexer-and-parser rules that turn "why won't this compile?" into reflex. Not category
+      theory — pure Haskell plumbing, the kind that bit us with <code>???</code>. Drill these until they're
+      boring.</p>
+    <div class="meta">
+      <span>~12 minutes · drill</span>
+      <span>Win: never be surprised by prefix/infix, constructors, or a hole again</span>
+      <span>Source: Haskell Report · GHC holes</span>
+    </div>
+  </header>
+
+  <p>Your category theory is strong; the friction is Haskell <em>syntax</em>. This interlude is a clinic on the
+  exact rules that decide whether an expression parses — the ones that produced that baffling
+  <code>Variable not in scope: (???)</code>. Each section is a rule plus drills.</p>
+
+  <h2>1 · Two kinds of name (the lexer's only question)</h2>
+
+  <p>Haskell sorts every name into one of two bins <em>by its first character</em>, and that bin decides how it's
+  applied:</p>
+
+<pre><code><span class="tok-c">-- IDENTIFIER: starts with a letter or _ ; used PREFIX (in front of its args)</span>
+map, foldr, x', _tmp        <span class="tok-o">=&gt;</span>   f x y
+
+<span class="tok-c">-- OPERATOR: made of symbol chars  ! # $ % &amp; * + . / &lt; = &gt; ? @ \ ^ | - ~ :</span>
+<span class="tok-c">--          used INFIX (between its two args)</span>
+<span class="tok-o">+</span>, <span class="tok-o">.</span>, <span class="tok-o">&gt;&gt;=</span>, <span class="tok-o">&lt;$&gt;</span>, ???     <span class="tok-o">=&gt;</span>   x <span class="tok-o">+</span> y</code></pre>
+
+  <div class="callout aside">
+    <span class="label">So <em>that's</em> what happened to <code>???</code></span>
+    <p><code>???</code> is three symbol characters, so the lexer files it as an <strong>operator</strong>. That
+      means <code>Prism ??? Right</code> parses as the <em>infix</em> expression <code>(???) Prism Right</code> —
+      and since nobody defined an operator called <code>(???)</code>, GHC says
+      <code>Variable not in scope: (???)</code>. It was never a "blank"; it was a phantom infix operator.</p>
+  </div>
+
+  <p>One more split, mirroring capitalisation for types: an operator that <strong>starts with <code>:</code></strong>
+  is a <em>constructor</em> (<code>:</code>, <code>:|</code>, <code>:+</code>); any other operator is an ordinary
+  function. (Just like <code>Capitalised</code> = constructor/type, <code>lowercase</code> = function/variable.)</p>
+
+  <h2>2 · Flip between prefix and infix</h2>
+
+  <p>Either form can borrow the other's slot — two tiny pieces of punctuation:</p>
+
+<pre><code><span class="tok-c">-- operator → PREFIX: wrap it in parentheses</span>
+(<span class="tok-o">+</span>) <span class="tok-s">2</span> <span class="tok-s">3</span>        <span class="tok-o">==</span> <span class="tok-s">5</span>          <span class="tok-c">-- same as  2 + 3</span>
+(<span class="tok-o">&gt;&gt;=</span>), (<span class="tok-o">.</span>)                     <span class="tok-c">-- refer to an operator as a plain value</span>
+
+<span class="tok-c">-- identifier → INFIX: wrap it in backticks</span>
+<span class="tok-s">7</span> `div` <span class="tok-s">2</span>      <span class="tok-o">==</span> <span class="tok-s">3</span>          <span class="tok-c">-- same as  div 7 2</span>
+x `elem` xs                       <span class="tok-c">-- reads like English</span>
+
+<span class="tok-c">-- SECTIONS: an operator with ONE side filled in = a function of the other side</span>
+(<span class="tok-o">+</span><span class="tok-s">1</span>)            <span class="tok-c">-- \x -&gt; x + 1</span>
+(<span class="tok-s">10</span> `div`)      <span class="tok-c">-- \x -&gt; 10 `div` x</span></code></pre>
+
+  <div class="callout law">
+    <span class="label">The one section that bites everyone</span>
+    <p><code>(-1)</code> is <strong>negative one</strong>, <em>not</em> <code>\x -&gt; x - 1</code> — minus is also
+      the unary-negation sign, so Haskell can't read it as a right section. For "subtract one," use the named
+      function <code>(subtract 1)</code>: &nbsp;<code>(subtract 1) 10 == 9</code>.</p>
+  </div>
+
+  <h2>3 · Constructors are functions</h2>
+
+  <p>A data constructor is just a function that builds a value — apply it prefix like any other:</p>
+
+<pre><code><span class="tok-t">Just</span>  <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">Maybe</span> a            <span class="tok-t">Just</span> <span class="tok-s">5</span>            <span class="tok-c">-- a function; apply it prefix</span>
+(,)   <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> b <span class="tok-o">-&gt;</span> (a, b)        (,) <span class="tok-s">1</span> <span class="tok-s">2</span> <span class="tok-o">==</span> (<span class="tok-s">1</span>,<span class="tok-s">2</span>)   <span class="tok-c">-- the pair constructor, prefix</span>
+(<span class="tok-o">:</span>)   <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> [a] <span class="tok-o">-&gt;</span> [a]        <span class="tok-s">1</span> <span class="tok-o">:</span> [<span class="tok-s">2</span>,<span class="tok-s">3</span>] <span class="tok-o">==</span> [<span class="tok-s">1</span>,<span class="tok-s">2</span>,<span class="tok-s">3</span>]  <span class="tok-c">-- cons: a ':' operator, so infix by default</span></code></pre>
+
+  <p>Because they're ordinary functions you can partially apply and pass them around:
+  <code>foldr (:) [] xs</code> rebuilds a list, <code>map ((,) 0) xs</code> pairs each element with a leading
+  zero (that's <code>(,)</code> applied to one argument). The constructor <em>is</em> the function.</p>
+
+  <h2>4 · Typed holes — ask the compiler what goes here</h2>
+
+  <p>When you don't know what to write, write <code>_</code> (or a named <code>_thing</code>). GHC refuses to
+  compile — but instead of guessing, it <strong>tells you the type the blank must have</strong>:</p>
+
+<pre><code>double <span class="tok-o">::</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Int</span>
+double x <span class="tok-o">=</span> x <span class="tok-o">*</span> _          <span class="tok-c">-- this DOES NOT compile — on purpose</span>
+
+<span class="tok-c">-- GHC answers (a helpful error, not a crash):</span>
+<span class="tok-c">--   • Found hole: _ :: Int</span>
+<span class="tok-c">--   • In the second argument of '(*)', namely '_'</span>
+<span class="tok-c">-- → it just told you the blank must be an Int.  (Replace _ with, say, 2.)</span></code></pre>
+
+  <div class="callout bridge">
+    <span class="label">Three ways to leave a blank — only one is useful</span>
+    <p>• <code>_</code> (typed hole) → compile error <em>with the expected type</em>. Use this. •
+      <code>undefined</code> → compiles, then crashes at runtime with no type hint. • <code>???</code> → lexes as
+      an operator (§1), giving the useless <code>not in scope: (???)</code>. The hole is the only one that
+      <em>answers your question</em>.</p>
+    <p>Don't confuse it with <code>_</code> in a <strong>pattern</strong>, which is a <em>wildcard</em> — "match
+      anything, bind nothing": <code>\_ -&gt; 5</code>, &nbsp;<code>f _ y = y</code>. Pattern-<code>_</code> is
+      everyday and fine; expression-<code>_</code> is the compile-time question.</p>
+  </div>
+
+  <h2>5 · Precedence, in one breath</h2>
+
+  <p>When operators share a line, fixity decides grouping (check any with <code>:info (+)</code> in GHCi):</p>
+
+<pre><code><span class="tok-o">$</span>   <span class="tok-c">-- loosest (infixr 0): f $ g $ h x  ==  f (g (h x)) — it deletes parens</span>
+<span class="tok-o">.</span>   <span class="tok-c">-- tightest-ish (infixr 9): composition binds before almost everything</span>
+<span class="tok-o">*</span>   <span class="tok-c">-- (infixl 7) binds tighter than  +  (infixl 6); ^ (infixr 8) tighter still</span>
+negate <span class="tok-o">$</span> <span class="tok-s">3</span> <span class="tok-o">+</span> <span class="tok-s">4</span>  <span class="tok-o">==</span> -<span class="tok-s">7</span>     <span class="tok-c">-- negate (3+4); WITHOUT $, "negate 3 + 4" would be 1</span></code></pre>
+
+  <p>When in doubt: add parentheses, or backtick-name it. Clarity beats cleverness.</p>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">Which of these is an <em>operator</em> (infix by default), not an identifier?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option"><code>div</code></button></li>
+      <li><button class="quiz-option"><code>foldr</code></button></li>
+      <li><button class="quiz-option"><code>&lt;$&gt;</code></button></li>
+      <li><button class="quiz-option"><code>elem</code></button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Yes — &lt;$&gt; is all symbol characters, so it's an operator (infix). div/foldr/elem are letter-identifiers (prefix; use backticks to infix them)."
+      data-wrong="It's &lt;$&gt; — made of symbol chars, so an operator. div, foldr, elem are letter-identifiers: prefix by default (backticks make them infix)."></div>
+  </div>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">What does <code>(+) 2 3</code> evaluate to?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">The number 5</button></li>
+      <li><button class="quiz-option">The number 23</button></li>
+      <li><button class="quiz-option">The pair (2, 3)</button></li>
+      <li><button class="quiz-option">A type error</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right: (+) in parens is the operator used prefix, so (+) 2 3 is 2 + 3 = 5. Parenthesising an operator turns it into a normal function."
+      data-wrong="It's 5: (+) in parens is the operator applied prefix, i.e. 2 + 3. Wrapping an operator in parens makes it an ordinary prefix function."></div>
+  </div>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">What is <code>(subtract 3) 10</code>?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">7 (it computes 10 - 3)</button></li>
+      <li><button class="quiz-option">-7 (it computes 3 - 10)</button></li>
+      <li><button class="quiz-option">13 (it computes 10 + 3)</button></li>
+      <li><button class="quiz-option">A runtime crash</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right: subtract x y = y - x, so (subtract 3) 10 = 10 - 3 = 7. We use subtract because (-3) means negative three, not a section."
+      data-wrong="It's 7: subtract x y = y - x, so (subtract 3) 10 = 10 - 3. (subtract exists precisely because (-3) reads as negative three, not minus-three.)"></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 4</div>
+    <p class="q-text">Which expression builds the list <code>[1,2,3]</code>?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option"><code>(,) 1 [2,3]</code></button></li>
+      <li><button class="quiz-option"><code>(:) 1 [2,3]</code></button></li>
+      <li><button class="quiz-option"><code>1 . [2,3]</code></button></li>
+      <li><button class="quiz-option"><code>[1] $ [2,3]</code></button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right: (:) is cons applied prefix, so (:) 1 [2,3] = 1 : [2,3] = [1,2,3]. A constructor is just a function you can use prefix."
+      data-wrong="It's (:) 1 [2,3]: cons used prefix = 1 : [2,3] = [1,2,3]. (,) builds a pair, (.) composes, ($) applies — none of those cons a list."></div>
+  </div>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Recall · 5</div>
+    <p class="q-text">You write <code>_</code> in an <em>expression</em>. GHC will:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Report a typed hole, naming its type</button></li>
+      <li><button class="quiz-option">Run the program, then crash there</button></li>
+      <li><button class="quiz-option">Treat it as a wildcard pattern</button></li>
+      <li><button class="quiz-option">Lex it as an operator and fail</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right: a typed hole is a compile-time error of the form 'Found hole: _ :: T' — GHC hands you the type the blank needs. (_ in a pattern is a different thing: a wildcard.)"
+      data-wrong="It's a typed hole: GHC won't compile, but it reports 'Found hole: _ :: T', telling you the needed type. (_ in a pattern position is instead a wildcard.)"></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 6 minutes · predict, then run</span>
+    <p>This program is complete and runs as-is — no blanks. <em>Predict all seven lines</em>, then paste into
+      <a href="https://play.haskell.org/">play.haskell.org</a> and check. (No local <code>runghc</code> on this box.)
+      Everything used is in the Prelude.</p>
+<pre><code>main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  print ((<span class="tok-o">+</span>) <span class="tok-s">2</span> <span class="tok-s">3</span>)                   <span class="tok-c">-- operator (+) used PREFIX</span>
+  print (<span class="tok-s">7</span> `div` <span class="tok-s">2</span>)                 <span class="tok-c">-- function div used INFIX (backticks)</span>
+  print (map (<span class="tok-o">+</span><span class="tok-s">1</span>) [<span class="tok-s">1</span>,<span class="tok-s">2</span>,<span class="tok-s">3</span>])          <span class="tok-c">-- (+1) is a section</span>
+  print (map (subtract <span class="tok-s">1</span>) [<span class="tok-s">1</span>,<span class="tok-s">2</span>,<span class="tok-s">3</span>])   <span class="tok-c">-- subtract 1, NOT (-1)</span>
+  print ((,) <span class="tok-s">1</span> <span class="tok-s">2</span>)                   <span class="tok-c">-- (,) is the pair constructor, prefix</span>
+  print ((<span class="tok-o">:</span>) <span class="tok-s">1</span> [<span class="tok-s">2</span>,<span class="tok-s">3</span>])               <span class="tok-c">-- (:) is cons, prefix</span>
+  print (negate <span class="tok-o">$</span> <span class="tok-s">3</span> <span class="tok-o">+</span> <span class="tok-s">4</span>)            <span class="tok-c">-- $ kills parens: negate (3 + 4)</span></code></pre>
+    <p style="margin-bottom:0"><strong>Then the typed-hole drill</strong> (this one will <em>not</em> compile —
+      that's the lesson): change one print's argument to <code>_</code>, run it, and read GHC's
+      <code>Found hole: _ :: …</code> line. Send me what type it reports. Bonus: rewrite
+      <code>7 `div` 2</code> in prefix form and <code>(+) 2 3</code> in infix form, and send me both.</p>
+  </div>
+
+  <div class="source-pick">
+    <span class="label">Reference</span>
+    <p><strong>Haskell 2010 Report, §2 "Lexical Structure"</strong><sup class="cite"><a href="#s1">1</a></sup> — the exact rule for what makes a token an
+      identifier vs an operator (<code>varid</code> / <code>varsym</code> / <code>consym</code>), and operator
+      sections. <strong>GHC User's Guide — "Typed holes"</strong> for <code>_</code> / named holes and the
+      <code>Found hole</code> message.</p>
+    <p>Course card: <a href="../reference/haskell-notation.html">Haskell notation</a> (the <code>::</code>,
+      <code>.</code>, <code>id</code> basics from 0001) — this clinic is its sequel.</p>
+  </div>
+
+  <p class="ask-teacher">📣 Drill these until they're automatic — they're the difference between fighting the
+  parser and ignoring it. When you want to resume the category-theory arc, the last topic from your pick is
+  <strong>representable functors</strong> (<code>F a ≅ (r → a)</code>) — say <strong>next</strong>. Or send your
+  hole-type and the two rewrites and I'll check them.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li id="s1"><em>Haskell 2010 Language Report</em>, §2 "Lexical Structure" (identifiers and operators,
+        sections) — <a href="https://www.haskell.org/onlinereport/haskell2010/haskellch2.html">haskell.org/onlinereport</a>.
+        <em>GHC User's Guide</em>, "Typed Holes" (the <code>_</code> / <code>_name</code> mechanism and the
+        <code>Found hole: _ :: T</code> message). Course card:
+        <a href="../reference/haskell-notation.html">Haskell notation</a>.</li>
+    </ol>
+    <div class="nav-row">
+      <a href="0012-adjunctions-currying-and-where-monads-come-from.html">◂ Lesson: Adjunctions</a>
+      <a href="0009-prisms-the-lens-dualized.html">Revisit ▸ Prisms (where ??? bit)</a>
+    </div>
+  </div>
+
+  <script src="../assets/quiz.js"></script>
+</main>
+</body>
+</html>

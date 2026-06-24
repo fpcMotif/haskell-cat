@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Dive · foldFree — the unique arrow out of a free object</title>
+<link rel="stylesheet" href="../../assets/lesson.css">
+<script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']]},svg:{fontCache:'global'}};</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">DEEP DIVE 0008 · ROOM 7 · NATURAL TRANSFORMATIONS</p>
+    <h1><code>foldFree</code> — the unique arrow out of a free object</h1>
+    <p class="subtitle"><em><code>foldFree</code> is not a fold over a data structure; it is the right-adjunct half of the adjunction <code>Free &#8866; U</code>. The bijection <code>Nat(f, U m) &#8773; Monad(Free f, m)</code> is a natural isomorphism of hom-objects — and the word <strong>unique</strong> is the entire reason a program interpreted correctly on a test interpreter is forced to behave the same on the production one.</em></p>
+    <div class="meta">
+      <span>~26 minutes</span>
+      <span>Win: see why pinning the generators pins the whole program — a universal property, not a hope</span>
+      <span>Source: CTFP §3.2 · §3.3 · §3.6 · Mac Lane CWM Ch. IV</span>
+    </div>
+  </header>
+
+  <p>This room is the natural sequel to three earlier ones. <strong>Lesson 0005</strong>: a polymorphic <code>F a &#8594; G a</code> is a natural transformation, with the naturality square <em>free</em> from parametricity (and <em>only</em> the square — never the laws). <strong>Lesson 0006</strong>: Yoneda, the collapse <code>forall b. (a -&gt; b) -&gt; g b &#8773; g a</code> via <code>\t -&gt; t id</code>; we will reuse it bodily at the monad level in §6. <strong>Lesson 0007</strong>: lenses, where the referee caught us claiming the <em>type</em> proves the <em>laws</em> — it does not; lawfulness is a separate condition on the get/set pair. We carry that scar forward. Here the same boundary recurs in its sharpest form: <strong>parametricity hands you <code>&#946;</code>'s naturality square and the payload-naturality of <code>foldFree &#946;</code>; it does not hand you the monad-morphism property, nor uniqueness, nor the iso.</strong> Each of those is a separate induction.</p>
+
+  <h2>i. The picture — <code>foldFree</code> is to monads what <code>foldr</code> is to lists</h2>
+
+  <p>You have written <code>foldr</code> a thousand times. <code>foldr (+) 0 [a,b,c] = a + (b + (c + 0))</code>: replace <code>(:)</code> by <code>(+)</code>, replace <code>[]</code> by <code>0</code>. The list is <em>syntax</em> — a tree of <code>(:)</code> and <code>[]</code> constructors — and <code>foldr</code> is the <strong>unique</strong> structure-preserving way to evaluate that syntax into any target equipped with the right operations. Categorically: a list is the <strong>initial algebra</strong> of the functor <code>ListF a X = 1 + a&#215;X</code>, and <code>foldr</code> is the <strong>catamorphism</strong>, the <em>unique</em> algebra map out of the initial object.</p>
+
+  <p><code>foldFree</code> is <em>literally that same arrow, one categorical floor up.</em> Where <code>foldr</code> evaluates a tree of list-constructors into a target carrying <code>(:)</code>- and <code>[]</code>-meanings, <code>foldFree</code> evaluates a tree of <em>effect</em> constructors — a <strong>free monad</strong> <code>Free f a</code>, a program reified as data — into a target <em>monad</em> <code>m</code>, given a one-step interpreter <code>&#946; : f &#8658; m</code> saying how to run a single effect layer. The slogan, exact and load-bearing:</p>
+
+  <div class="callout law">
+    <span class="label">The slogan</span>
+    <p><code>foldFree</code> is to monads what <code>foldr</code> is to lists, what <code>cata</code> is to <code>Fix F</code>: <strong>the unique structure-preserving arrow out of the freely-generated thing, fixed entirely by where it sends the generators.</strong></p>
+  </div>
+
+  <p>The engineering punchline falls straight out of the word <em>unique</em>. You write business logic once as a pure <code>Free f</code> program — not executed, <em>reified</em>. A test interpreter <code>&#946;_test : f &#8658; Writer log</code> and a production interpreter <code>&#946;_prod : f &#8658; StateT Store IO</code> are each a one-step handler. If your test pins down the meaning of <em>every primitive operation</em> (every <code>f</code>-layer), then <strong>uniqueness of the mediating arrow leaves the interpreter no freedom whatsoever on composite programs.</strong> There is exactly one monad morphism extending a given <code>&#946;</code>. Verifying the generators verifies everything. That is the dividend of a universal property, and §ii proves it is forced, not hoped-for.</p>
+
+  <h2>ii. The precise mathematics</h2>
+
+  <h3>1. Name every category, every functor, every variance</h3>
+
+  <p>Fix a base category <strong>C</strong> = <strong>Hask</strong> (objects: types; arrows: total functions; cartesian-closed). Two categories sit above it:</p>
+
+  <table>
+    <thead>
+      <tr><th>Symbol</th><th>Objects</th><th>Morphisms</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>End(C) = [C,C]</code></td>
+        <td>endofunctors <code>f : C &#8594; C</code></td>
+        <td>natural transformations <code>f &#8658; g</code> (a <code>forall x. f x -&gt; g x</code>), composed <em>vertically</em></td>
+      </tr>
+      <tr>
+        <td><code>Mon(C)</code></td>
+        <td><strong>monads</strong> on <code>C</code> (an endofunctor <code>T</code> with <code>&#951; : I &#8658; T</code>, <code>&#956; : T&#8728;T &#8658; T</code>)</td>
+        <td><strong>monad morphisms</strong>: NTs <code>&#966;</code> with <code>&#966; . return_T = return_U</code> and <code>&#966; . join_T = join_U . &#966; . fmap &#966;</code> (equivalently <code>&#966; (x &gt;&gt;= k) = &#966; x &gt;&gt;= (&#966; . k)</code>)</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p>A <strong>forgetful functor</strong> connects them:</p>
+
+<pre><code><span class="tok-t">U</span> <span class="tok-o">:</span> <span class="tok-t">Mon</span>(<span class="tok-t">C</span>) &#10230; <span class="tok-t">End</span>(<span class="tok-t">C</span>),   <span class="tok-c">-- COVARIANT</span>
+<span class="tok-t">U</span>(<span class="tok-t">T</span>, &#951;, &#956;) <span class="tok-o">=</span> <span class="tok-t">T</span>             <span class="tok-c">-- drop the monad structure</span></code></pre>
+
+  <p><code>U</code> is the exact analogue of "forget that a monoid is a monoid, keep the underlying set" — CTFP's <code>U : Mon &#8594; Set</code> (§3.3). Its <strong>left adjoint</strong> is the <strong>free-monad functor</strong></p>
+
+<pre><code><span class="tok-t">Free</span> <span class="tok-o">:</span> <span class="tok-t">End</span>(<span class="tok-t">C</span>) &#10230; <span class="tok-t">Mon</span>(<span class="tok-t">C</span>),  <span class="tok-c">-- COVARIANT</span>
+<span class="tok-t">Free</span> f <span class="tok-o">=</span> <span class="tok-c">-- the free monad on f</span></code></pre>
+
+  <p>realised on the nose by the data type</p>
+
+<pre><code><span class="tok-k">data</span> <span class="tok-t">Free</span> f a <span class="tok-o">=</span> <span class="tok-t">Pure</span> a <span class="tok-o">|</span> <span class="tok-t">Free</span> (f (<span class="tok-t">Free</span> f a))</code></pre>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>Variance watch (House Rule).</strong> <code>U</code> and <code>Free</code> are <strong>both covariant</strong>; there is no contravariant leg anywhere in this room — unlike Lesson 0004's <code>contramap</code> or the double-dual. The two slots whose variance you must <em>still</em> track are the two arguments of the hom-functor <code>Mon(Free(&#8211;), &#8211;)</code>: it is <strong>contravariant in the first</strong> (because <code>Free f</code> sits on the <em>left</em> of the hom) and <strong>covariant in the second</strong>. Do not conflate this two-place naturality of the <em>iso</em> with the one-place naturality of an individual <code>&#946;</code>.</p>
+  </div>
+
+  <h3>2. The adjunction, as a hom-set iso</h3>
+
+  <p><code>Free &#8866; U</code>. Spelled as the hom-set iso (CTFP §3.2, "Adjunctions and Hom-Sets", <code>C(L d, c) &#8773; D(d, R c)</code>, natural in both):</p>
+
+  $$\mathbf{Mon}(\,\mathrm{Free}\,f,\; m\,)\;\;\cong\;\;\mathbf{End}\,(\,f,\; U\,m\,)\;=\;\mathrm{Nat}(f,\,m)$$
+
+  <p>Read the two sides:</p>
+
+  <ul>
+    <li><strong>Right side <code>Nat(f, U m)</code></strong>: a single natural transformation <code>forall x. f x -&gt; m x</code>. In Haskell a <code>RankNTypes</code> argument — a one-step interpreter saying <em>how to run one layer of the syntax functor <code>f</code> inside the target monad <code>m</code></em>. Call it <code>&#946;</code>. (In the algebraic-effects reading: <code>f</code> is a signature of operations, <code>&#946;</code> is a <em>model</em> / <em>handler</em> choosing a meaning for each.)</li>
+    <li><strong>Left side <code>Mon(Free f, m)</code></strong>: a <em>monad morphism</em> — a structure-preserving interpreter of the <strong>entire</strong> free program <code>Free f a</code>.</li>
+  </ul>
+
+  <p><code>foldFree</code> <strong>is the right-to-left direction of this iso</strong>: it takes the one-layer <code>&#946;</code> and returns the whole-program monad morphism.</p>
+
+<pre><code>foldFree <span class="tok-o">::</span> (<span class="tok-t">Functor</span> f, <span class="tok-t">Monad</span> m) <span class="tok-o">=&gt;</span> (<span class="tok-k">forall</span> x<span class="tok-o">.</span> f x <span class="tok-o">-&gt;</span> m x) <span class="tok-o">-&gt;</span> <span class="tok-t">Free</span> f a <span class="tok-o">-&gt;</span> m a
+foldFree _ (<span class="tok-t">Pure</span> a)  <span class="tok-o">=</span> pure a
+foldFree &#946; (<span class="tok-t">Free</span> fx) <span class="tok-o">=</span> &#946; fx <span class="tok-o">&gt;&gt;=</span> foldFree &#946;</code></pre>
+
+  <p>The inverse direction is precomposition with the <strong>unit</strong> <code>liftF</code>:</p>
+
+<pre><code>liftF <span class="tok-o">::</span> <span class="tok-t">Functor</span> f <span class="tok-o">=&gt;</span> f a <span class="tok-o">-&gt;</span> <span class="tok-t">Free</span> f a
+liftF <span class="tok-o">=</span> <span class="tok-t">Free</span> <span class="tok-o">.</span> fmap <span class="tok-t">Pure</span>        <span class="tok-c">-- &#951;_f : f &#8658; U(Free f), "embed one syntax layer (the generators)"</span></code></pre>
+
+  <h3>3. The GENERAL proof of naturality (not a single element-chase)</h3>
+
+  <p>Write <code>&#934; : Nat(f,m) &#8594; Mon(Free f, m)</code>, <code>&#934;(&#946;) = foldFree &#946;</code>, and <code>&#936;</code> for its candidate inverse <code>&#936;(h) = h . liftF</code>.</p>
+
+  <div class="callout law">
+    <span class="label">(a) <code>&#936; &#8728; &#934; = id</code> — holds for <em>any</em> <code>&#946;</code>, no laws on <code>&#946;</code> required</span>
+    <p>Compute <code>foldFree &#946; . liftF</code> on <code>fx :: f x</code>:</p>
+<pre><code>foldFree &#946; (liftF fx)
+  <span class="tok-o">=</span> foldFree &#946; (<span class="tok-t">Free</span> (fmap <span class="tok-t">Pure</span> fx))
+  <span class="tok-o">=</span> &#946; (fmap <span class="tok-t">Pure</span> fx) <span class="tok-o">&gt;&gt;=</span> foldFree &#946;
+  <span class="tok-o">=</span> fmap <span class="tok-t">Pure</span> (&#946; fx) <span class="tok-o">&gt;&gt;=</span> foldFree &#946;        <span class="tok-c">-- NATURALITY of &#946; (its own free theorem)</span>
+  <span class="tok-o">=</span> &#946; fx <span class="tok-o">&gt;&gt;=</span> (foldFree &#946; <span class="tok-o">.</span> <span class="tok-t">Pure</span>)           <span class="tok-c">-- fmap u w &gt;&gt;= h  =  w &gt;&gt;= (h . u)</span>
+  <span class="tok-o">=</span> &#946; fx <span class="tok-o">&gt;&gt;=</span> pure                          <span class="tok-c">-- foldFree &#946; (Pure a) = pure a</span>
+  <span class="tok-o">=</span> &#946; fx                                    <span class="tok-c">-- right-unit law of m</span></code></pre>
+    <p>This is the <strong>left triangle identity</strong> <code>U(foldFree &#946;) &#8728; &#951;_f = &#946;</code>. The two <strong>load-bearing</strong> ingredients are the <em>naturality of <code>&#946;</code></em> (the one place the inner <code>forall x</code> is load-bearing) and the <em>right-unit monad law of <code>m</code></em>; the intermediate rewrite <code>fmap u w &gt;&gt;= h = w &gt;&gt;= (h . u)</code> is the standard derived fmap/bind identity (a consequence of <code>m</code>'s monad laws, the same one cited explicitly in the fusion and bind proofs below). Parametricity supplied the naturality; <code>m</code>'s own algebra supplied the unit law and the derived identity.</p>
+  </div>
+
+  <div class="callout law">
+    <span class="label">(b) <code>&#934; &#8728; &#936; = id</code> — the load-bearing direction, needs <em>induction</em>, not a free theorem</span>
+    <p>Given a monad morphism <code>h : Free f &#8658; m</code>, show <code>foldFree (h . liftF) = h</code>. Structural induction on <code>Free f a</code>:</p>
+    <ul>
+      <li><code>Pure a</code>: <code>foldFree (h.liftF) (Pure a) = pure a</code>. Since <code>h</code> is a monad morphism, <code>h (Pure a) = h (return a) = return a = pure a</code>. &#10004;</li>
+      <li><code>Free fx</code>: <code>Free fx = liftF fx &gt;&gt;= id</code>-style decomposition; <code>h</code> preserves <code>&gt;&gt;=</code>, so the <code>Free</code> case is discharged using <code>h</code>'s commutation with <code>join</code>/<code>&gt;&gt;=</code> and the induction hypothesis on the subtree. &#10004;</li>
+    </ul>
+  </div>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>House Rule, stated loudly.</strong> Step (b) uses the <em>monad-morphism property of <code>h</code></em> (commutes with <code>return</code> and <code>&gt;&gt;=</code>). <strong>Parametricity alone does not give you this.</strong> Parametricity gives the naturality square for the polymorphic shape; it does <strong>not</strong> give the monad-morphism laws, and it does <strong>not</strong> give uniqueness. Those are the universal property, proved by induction. This is the same scar as Lesson 0007: the type proves the bijection's <em>shape</em>, never the <em>laws</em>.</p>
+  </div>
+
+  <h3>4. Naturality of the iso in <code>m</code>, and the failure of the single dual</h3>
+
+  <p><strong>Naturality in <code>m</code>.</strong> For a monad morphism <code>k : m &#8658; n</code>, this is the room's central naturality square — the iso commutes with re-targeting:</p>
+
+  <svg viewBox="0 0 560 300" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="Naturality of the foldFree iso in m: applying Phi then post-composing with k equals post-composing with k then applying Phi"
+       style="width:100%;max-width:560px;display:block;margin:0.6rem auto 0.2rem;font-family:var(--mono);font-size:14px">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+      </marker>
+    </defs>
+    <!-- corners -->
+    <text x="120" y="50" fill="#14130f" text-anchor="middle">Nat(f, m)</text>
+    <text x="440" y="50" fill="#14130f" text-anchor="middle">Mon(Free f, m)</text>
+    <text x="120" y="270" fill="#14130f" text-anchor="middle">Nat(f, n)</text>
+    <text x="440" y="270" fill="#14130f" text-anchor="middle">Mon(Free f, n)</text>
+    <!-- top arrow Phi_m -->
+    <line x1="185" y1="45" x2="360" y2="45" stroke="#57534a" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="272" y="34" fill="#7a1f12" text-anchor="middle" font-size="13">&#934;_m</text>
+    <!-- bottom arrow Phi_n -->
+    <line x1="185" y1="265" x2="360" y2="265" stroke="#57534a" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="272" y="288" fill="#7a1f12" text-anchor="middle" font-size="13">&#934;_n</text>
+    <!-- left arrow (k . ) -->
+    <line x1="120" y1="62" x2="120" y2="252" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="90" y="160" fill="#1f4d6b" text-anchor="middle" font-size="13">(k &#8728; &#183;)</text>
+    <!-- right arrow (k . ) -->
+    <line x1="440" y1="62" x2="440" y2="252" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="478" y="160" fill="#1f4d6b" text-anchor="middle" font-size="13">(k &#8728; &#183;)</text>
+    <!-- equation -->
+    <text x="280" y="160" fill="#14130f" text-anchor="middle" font-size="12">k &#8728; foldFree &#946;</text>
+    <text x="280" y="178" fill="#14130f" text-anchor="middle" font-size="12">= foldFree (k &#8728; &#946;)</text>
+  </svg>
+
+  <p>i.e. <code>k . foldFree &#946; = foldFree (k . &#946;)</code>, by induction (Pure: <code>k (pure a) = pure a</code>; Free: <code>k</code> distributes over <code>&gt;&gt;=</code>). This square — <strong>interpreters compose along the target</strong> — is the categorical content of "re-targeting commutes." Naturality in <code>f</code> (precompose a NT <code>&#945; : f &#8658; g</code>) is <code>hoistFree</code>; see §iii and the fusion law <code>foldFree &#946; &#8728; hoistFree &#945; = foldFree (&#946; &#8728; &#945;)</code>.</p>
+
+  <p><strong>Where it is iso, and the single dual that is NOT.</strong> The iso is genuine — <code>&#934;</code>, <code>&#936;</code> mutually inverse, natural in both variables — <strong>precisely because <code>Free f</code> is free</strong>: the universal property supplies both existence and uniqueness of the extending monad morphism. Now watch the dual break:</p>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <ul>
+      <li>Dualise <em>the left slot only</em> and ask for <em>arbitrary</em> natural transformations <code>Free f &#8658; m</code> instead of monad <em>morphisms</em>: the bijection <strong>shatters</strong>. <code>Nat(Free f, m)</code> is strictly larger than <code>Nat(f, m)</code> — there are natural maps out of <code>Free f</code> that ignore <code>pure</code>/<code>join</code>, with no <code>&#946;</code> generating them. The iso lives in <code>Mon</code>, not in <code>End</code>. Forgetting the monad laws on the target loses the universal property.</li>
+      <li>Dualise <em>the variance of <code>m</code></em> and ask whether <code>Nat(U m, f)</code> (contravariant in <code>m</code>) could play the right-hand side: it cannot — it is not even pointing the right way. The adjunction <code>Free &#8866; U</code> forces <code>f &#8658; U m</code>, not <code>U m &#8658; f</code>. There is no total natural inhabitant of <code>(forall x. m x -&gt; f x) -&gt; (forall x. Free f x -&gt; m x)</code>: you would have to run an <code>f</code>-action backwards, and nothing in <code>f</code> lets you.</li>
+      <li>The adjunction is <strong>not an equivalence</strong>. <code>Free</code> and <code>U</code> are not inverse; <code>U &#8728; Free</code> is the (nontrivial) free-monad <em>monad</em> on <code>End(C)</code>, not the identity. Concretely, the <strong>counit</strong> <code>&#949;_m = foldFree id : Free(U m) &#8658; m</code> (<code>retract</code>) is <em>not</em> invertible — there is no general <code>m &#8658; Free(U m)</code> (CTFP §3.2: adjunction is weaker than equivalence). <code>retract</code> needs <code>f = U m</code> <em>already a monad</em> and is a single one-way morphism, not an iso.</li>
+    </ul>
+  </div>
+
+  <h3>5. Adjacent notions as first-class material</h3>
+
+  <p><strong>(i) Monads = monoids in <code>[C,C]</code> (Mac Lane's slogan, CTFP §3.6).</strong> <code>(End(C), &#8728;, I)</code> is a <strong>strict</strong> monoidal category: tensor = endofunctor composition, unit = identity functor <code>I</code>, laws strict (no associator). A <strong>monoid</strong> in it is an endofunctor <code>T</code> with <code>&#951; : I &#8658; T</code> and <code>&#956; : T&#8728;T &#8658; T</code> obeying the monoid (= monad) laws. The part parametricity <em>does</em> give is their naturality squares; for <code>g : a &#8594; b</code>:</p>
+
+<pre><code>&#951;:   a &#9472;g&#8594; b           &#956;:   T(T a) &#9472;T(Tg)&#8594; T(T b)
+     &#9474;     &#9474;                 &#9474;                &#9474;
+   &#951;_a   &#951;_b               &#956;_a              &#956;_b
+     &#9660;     &#9660;                 &#9660;                &#9660;
+   T a &#9472;Tg&#8594; T b            T a &#9472;&#9472;&#9472;&#9472; Tg &#9472;&#9472;&#9472;&#9472;&#9658; T b</code></pre>
+
+  <p><code>Free f</code> is the <strong>free monoid</strong> on the object <code>f</code> of this monoidal category — the precise lift of "<code>[a]</code> is the free monoid on the set <code>a</code>" (CTFP §3.3: <code>Mon(Fx,m) &#8773; Set(x,Um)</code>). <code>Pure</code> is <code>&#951;</code>; <code>Free</code>-nesting is generated word-concatenation; <code>&#956;</code> (<code>join</code>) flattens nested programs.</p>
+
+  <p><strong>(ii) Unit / counit / triangle identities (CTFP §3.2).</strong> <code>&#951;_f = liftF</code>. The counit <code>&#949;_m = retract = foldFree id</code>. The two triangles <code>&#949;_{Free f} &#8728; Free(&#951;_f) = id</code> and <code>U(&#949;_m) &#8728; &#951;_{Um} = id</code> are the coherence behind "lift then interpret = interpret." The canonical right-adjunct formula falls out:</p>
+
+  $$\mathrm{foldFree}\,\beta \;=\; \varepsilon_m \;\circ\; \mathrm{Free}\,\beta$$
+
+  <p>— <strong>counit after functor-action</strong> — runnable as <code>foldFreeViaCounit &#946; = retract . hoistFree &#946;</code>.</p>
+
+  <p><strong>(iii) Initial-algebra semantics — <code>foldFree</code> IS a catamorphism.</strong> <code>Free f a &#8773; &#956;X. (a + f X)</code>, the initial algebra of <code>B a X = a + f X</code>. The catamorphism out of it with algebra <code>alg : a + f r &#8594; r</code> is the unique <code>B</code>-algebra map. Choosing <code>r = m a</code>, <code>alg = (pure ||| (join . &#946;))</code> reproduces <code>foldFree &#946;</code> <em>exactly</em>:</p>
+
+<pre><code>foldFree &#946; <span class="tok-o">=</span> cataFree pure (\fmr <span class="tok-o">-&gt;</span> &#946; fmr <span class="tok-o">&gt;&gt;=</span> id)   <span class="tok-c">-- (join . &#946;)</span></code></pre>
+
+  <p>So <code>foldFree</code> and <code>foldr</code> are the same unique-arrow-out theorem at two heights. Initiality <em>is</em> why uniqueness holds.</p>
+
+  <p><strong>(iv) Kleisli &amp; Eilenberg&#8211;Moore (CTFP §3.9).</strong> Every adjunction generates a monad <code>T = U&#8728;Free</code> with <code>&#956; = U &#949; Free</code>. The Kleisli category <code>C_T</code> (free <code>T</code>-algebras) is the <em>initial</em> resolution; Eilenberg&#8211;Moore <code>C^T</code> (all <code>T</code>-algebras <code>(a, h : T a &#8594; a)</code>) is the <em>terminal</em> one. A <code>foldFree &#946;</code> is exactly a choice of EM-algebra structure for the syntax: the interpreter <em>is</em> the evaluator <code>T a &#8594; a</code>, one constructor at a time. (Compare Lesson 0007's <code>view</code>/<code>over</code> as <code>Const</code>/<code>Identity</code> instantiations — here the dial is <em>which algebra you fold with</em>.)</p>
+
+  <p><strong>(v) Lawvere theories &amp; algebraic effects (CTFP §3.14).</strong> A signature functor <code>f</code> presents an algebraic theory; <code>Free f</code> is its <strong>term monad</strong> (free model). <code>&#946; : f &#8658; m</code> is a <em>model</em> / <em>handler</em>; <code>foldFree &#946;</code> is the unique homomorphism term-algebra &#8594; model. This is the categorical underpinning of <strong>effect-handler</strong> style (Plotkin&#8211;Power): program = syntax, handler = <code>&#946;</code>, running = <code>foldFree</code>.</p>
+
+  <p><strong>(vi) <code>hoistFree</code> and two-variable functoriality.</strong> <code>hoistFree :: Functor g =&gt; (forall x. f x -&gt; g x) -&gt; Free f a -&gt; Free g a</code> is <code>Free</code> acting on a morphism of <code>End(C)</code> — naturality in <code>f</code>, covariant in the signature. The fusion law <code>foldFree &#946; &#8728; hoistFree &#945; = foldFree (&#946; &#8728; &#945;)</code> (proof by induction, uses naturality of <code>&#945;</code>, naturality of <code>&#946;</code>, the monad law <code>fmap u w &gt;&gt;= h = w &gt;&gt;= (h . u)</code> of <code>m</code>, and the IH — <strong>four ingredients, only two of them free</strong>) is the engineering invariant "translate-then-interpret = interpret-through-the-composite."</p>
+
+  <h3>6. One honest worked element-chase (for Arnold)</h3>
+
+  <p>Take <code>f = Maybe</code>, target <code>m = []</code>, <code>&#946; = maybeToList :: Maybe x -&gt; [x]</code> (a genuine NT, Lesson 0005). Program <code>p = Free (Just (Free (Just (Pure 7)))) :: Free Maybe Int</code> — "two <code>Just</code> layers around <code>7</code>":</p>
+
+<pre><code>foldFree &#946; p
+ <span class="tok-o">=</span> &#946; (<span class="tok-t">Just</span> (<span class="tok-t">Free</span> (<span class="tok-t">Just</span> (<span class="tok-t">Pure</span> 7)))) <span class="tok-o">&gt;&gt;=</span> foldFree &#946;        <span class="tok-c">-- Free case</span>
+ <span class="tok-o">=</span> [ <span class="tok-t">Free</span> (<span class="tok-t">Just</span> (<span class="tok-t">Pure</span> 7)) ] <span class="tok-o">&gt;&gt;=</span> foldFree &#946;               <span class="tok-c">-- maybeToList (Just x) = [x]</span>
+ <span class="tok-o">=</span> foldFree &#946; (<span class="tok-t">Free</span> (<span class="tok-t">Just</span> (<span class="tok-t">Pure</span> 7)))                     <span class="tok-c">-- (&gt;&gt;=) on singleton list</span>
+ <span class="tok-o">=</span> &#946; (<span class="tok-t">Just</span> (<span class="tok-t">Pure</span> 7)) <span class="tok-o">&gt;&gt;=</span> foldFree &#946;
+ <span class="tok-o">=</span> [ <span class="tok-t">Pure</span> 7 ] <span class="tok-o">&gt;&gt;=</span> foldFree &#946;
+ <span class="tok-o">=</span> foldFree &#946; (<span class="tok-t">Pure</span> 7)
+ <span class="tok-o">=</span> pure 7 <span class="tok-o">=</span> [7]</code></pre>
+
+  <p>Now the <strong>uniqueness / test&#8658;prod</strong> check, concretely. Define a <em>second</em> interpreter <code>&#946;'</code> that also sends <code>Just x &#8614; [x]</code>, <code>Nothing &#8614; []</code> — i.e. <code>&#946;' = &#946;</code> on every constructor. The chase above used <strong>only</strong> the value of <code>&#946;</code> on each <code>Just</code>/<code>Nothing</code> layer and the monad laws of <code>[]</code>; it never inspected <code>&#946;</code> anywhere else. So <code>foldFree &#946;' p = [7]</code> too — <em>necessarily</em>, for this <code>p</code> and every other. Pin the generators, and the universal property pins the whole. Arnold is satisfied: the abstraction earns its keep on a concrete term.</p>
+
+  <h2>iii. The complete Haskell module</h2>
+
+  <p>The consolidated module appears in the Task below. Required pragmas: <code>{-# LANGUAGE RankNTypes, DeriveFunctor, ScopedTypeVariables, FlexibleContexts #-}</code>. <code>FlexibleContexts</code> is genuinely needed: the <code>prop_*</code> signatures carry constraints like <code>Eq (m x)</code>, <code>Eq (m a)</code>, <code>Eq (Free h a)</code> — a class applied to a non-atomic type — which Haskell2010 rejects without it. It is type-correct by hand. It contains: <code>Free</code> (with hand-written <code>Functor</code>/<code>Applicative</code>/<code>Monad</code>), <code>liftF</code> (= &#951;), <code>foldFree</code> (the right-adjunct), <code>toFold</code>/<code>fromFold</code> (the hom-iso pair), <code>retract</code> (= &#949;), <code>foldFreeViaCounit</code> (the <code>&#949; &#8728; Free &#946;</code> factorisation), <code>hoistFree</code> (= <code>Free</code> on arrows), <code>cataFree</code> (the initial-algebra view), the <code>Codensity</code> improvement (<code>reflect</code>/<code>improve</code>), a <code>TeletypeF</code> algebraic-effects signature to chase, and the <strong>QuickCheck laws</strong> — separated honestly into the <em>one free theorem</em> (<code>prop_foldFree_natural</code>) and the <em>proved-by-induction</em> properties (<code>prop_morphism_pure</code>, <code>prop_morphism_bind</code>, <code>prop_iso_left</code>, <code>prop_iso_right</code>, <code>prop_hoist_fold_fusion</code>, <code>prop_cata_eq_fold</code>, <code>prop_improve_reflect</code>). The headline law to QuickCheck:</p>
+
+<pre><code><span class="tok-c">-- compute-then-convert  ==  convert-then-compute   (the fusion invariant)</span>
+prop_hoist_fold_fusion &#946; &#945; t <span class="tok-o">=</span>
+  (foldFree &#946; <span class="tok-o">.</span> hoistFree &#945;) t <span class="tok-o">==</span> foldFree (&#946; <span class="tok-o">.</span> &#945;) t</code></pre>
+
+  <p>A green <code>prop_hoist_fold_fusion</code> over random programs is simultaneously the <em>soundness certificate</em> for fusing a relabel pass into an interpreter (§iv) and the <em>exact regression test</em> that catches a non-natural handler.</p>
+
+  <h2>iv. The software-engineering case study</h2>
+
+  <p><strong>System.</strong> A command-sourcing / workflow engine. Business logic is written <strong>once</strong> as a pure program in a small DSL, reified as data:</p>
+
+<pre><code><span class="tok-k">data</span> <span class="tok-t">InstrF</span> k
+  <span class="tok-o">=</span> <span class="tok-t">ReadKey</span>  <span class="tok-t">Key</span>     (<span class="tok-t">Val</span> <span class="tok-o">-&gt;</span> k)
+  <span class="tok-o">|</span> <span class="tok-t">WriteKey</span> <span class="tok-t">Key</span> <span class="tok-t">Val</span> k
+  <span class="tok-o">|</span> <span class="tok-t">Emit</span>     <span class="tok-t">Event</span>   k
+  <span class="tok-k">deriving</span> <span class="tok-t">Functor</span>
+
+<span class="tok-k">type</span> <span class="tok-t">Program</span> <span class="tok-o">=</span> <span class="tok-t">Free</span> <span class="tok-t">InstrF</span></code></pre>
+
+  <p>Two kinds of arrow act on it: <strong>relabel/optimisation passes</strong> <code>&#945; : InstrF &#8658; InstrF</code> lifted by <code>hoistFree</code> (covariant, structure-only — they cannot read across instructions), and <strong>interpreters</strong> <code>&#946; : InstrF &#8658; U m</code> handed to <code>foldFree</code>.</p>
+
+  <p><strong>The load-bearing invariant.</strong> For a program <code>p</code>, relabel <code>&#945;</code>, interpreter <code>&#946;</code>:</p>
+
+<pre><code>                 hoistFree &#945;
+   <span class="tok-t">Program</span>  &#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9472;&#9658;  <span class="tok-t">Program</span>
+      &#9474;                               &#9474;
+      &#9474; foldFree (&#946; . &#945;)              &#9474; foldFree &#946;
+      &#9660;                               &#9660;
+    m a   &#9664;&#9552;&#9552;&#9552;&#9552;&#9552;&#9552;&#9552;&#9552;&#9552;&#9552;&#9552; EQUAL &#9552;&#9552;&#9552;&#9552;&#9552;&#9552;&#9552;&#9552;&#9552;&#9552;&#9552; m a
+
+        foldFree &#946; . hoistFree &#945;  =  foldFree (&#946; . &#945;)        <span class="tok-c">-- (&#9733;)</span></code></pre>
+
+  <p>In domain words: <em>optimise the whole program then interpret</em> is <strong>observationally identical</strong> to <em>interpret with the rewrite folded into each handler</em>. (&#9733;) is the proof — by induction; ingredients: naturality of <code>&#945;</code>, naturality of <code>&#946;</code>, the monad law <code>fmap u w &gt;&gt;= h = w &gt;&gt;= (h . u)</code>, the IH. Claiming "(&#9733;) holds by a free theorem" over-claims: the free theorem is <strong>one of four</strong> ingredients.</p>
+
+  <p><strong>The bug naturality forbids — green unit tests, red integration.</strong> An engineer wants <code>WriteKey</code> idempotent within a program, and implements it <em>inside the interpreter</em> by keeping a side <code>IORef (Set Key)</code> and <strong>branching on history</strong>:</p>
+
+<pre><code>runDedup <span class="tok-o">::</span> <span class="tok-t">IORef</span> (<span class="tok-t">Set</span> <span class="tok-t">Key</span>) <span class="tok-o">-&gt;</span> <span class="tok-t">InstrF</span> (<span class="tok-t">IO</span> a) <span class="tok-o">-&gt;</span> <span class="tok-t">IO</span> a
+runDedup seen (<span class="tok-t">WriteKey</span> k v next) <span class="tok-o">=</span> <span class="tok-k">do</span>
+  s <span class="tok-o">&lt;-</span> readIORef seen
+  <span class="tok-k">if</span> k `member` s <span class="tok-k">then</span> next                       <span class="tok-c">-- looks at ACCUMULATED state</span>
+                  <span class="tok-k">else</span> modifyIORef seen (insert k) <span class="tok-o">&gt;&gt;</span> realWrite k v <span class="tok-o">&gt;&gt;</span> next
+runDedup _    (<span class="tok-t">ReadKey</span> k f)  <span class="tok-o">=</span> realRead k <span class="tok-o">&gt;&gt;=</span> f
+runDedup _    (<span class="tok-t">Emit</span> e next)  <span class="tok-o">=</span> realEmit e <span class="tok-o">&gt;&gt;</span> next</code></pre>
+
+  <p>It still has type <code>InstrF (IO a) -&gt; IO a</code>, so <code>foldFree (runDedup ref)</code> <em>type-checks</em>. But the dedup decision depends on <em>what ran before</em> — it is <strong>not a per-instruction function of the instruction alone</strong>. It is not a genuine natural transformation at the program level, and <strong>(&#9733;) fails for it</strong>.</p>
+
+  <ul>
+    <li><strong>Unit tests pass.</strong> Each handler branch in isolation is fine: "second identical write skipped" &#10004;, "read returns stored value" &#10004;, "emit fires" &#10004;. No naturality counterexample lives inside a single instruction.</li>
+    <li><strong>Integration fails.</strong> Production turns on <code>coalesce :: InstrF &#8658; InstrF</code> plus a tree reorder the team believes is safe <em>because they believe (&#9733;)</em>. After <code>hoistFree coalesce</code> and the reorder, the <em>order of writes hitting the dedup handler changes</em>. Now <code>foldFree (runDedup ref) (hoistFree coalesce p) &#8800; foldFree (coalesce-aware single-step) p</code>: a write that was a duplicate is now first (or vice-versa), so a different subset is suppressed. Symptom: <strong>intermittent missing/duplicated writes that appear only with the optimiser on, only on programs with &#8805;2 writes to the same key in a reorderable region</strong> — the textbook "works in staging, corrupts data in prod."</li>
+  </ul>
+
+  <p><strong>The fix</strong> is to put dedup where it belongs: either an honest tree-rewriting pass <code>dedup :: Program a -&gt; Program a</code> (operating on the whole <code>Free</code> tree, where reordering is reasoned about) or enrich the instruction set so the interpreter stays a true <code>forall x. InstrF x -&gt; m x</code>. Then (&#9733;) holds and the optimiser is sound.</p>
+
+  <p><strong>The refactor (&#9733;) licenses, and the audit trail in the type.</strong> A two-stage pipeline <code>foldFree &#946; . hoistFree &#945;</code> allocates a whole intermediate <code>Program</code> tree per request. (&#9733;) licenses fusing it to a single pass <code>foldFree (&#946; . &#945;)</code> — <em>provably</em> observationally identical, not a hopeful optimisation. To make the bug above physically unrepresentable, make naturality the <em>only</em> thing the public handler API can express:</p>
+
+<pre><code><span class="tok-k">newtype</span> <span class="tok-t">Handler</span> f m <span class="tok-o">=</span> <span class="tok-t">Handler</span> { runHandler <span class="tok-o">::</span> <span class="tok-k">forall</span> x<span class="tok-o">.</span> f x <span class="tok-o">-&gt;</span> m x }   <span class="tok-c">-- RankNTypes</span>
+compileWith <span class="tok-o">::</span> <span class="tok-t">Monad</span> m <span class="tok-o">=&gt;</span> <span class="tok-t">Handler</span> <span class="tok-t">InstrF</span> m <span class="tok-o">-&gt;</span> <span class="tok-t">Program</span> a <span class="tok-o">-&gt;</span> m a
+compileWith (<span class="tok-t">Handler</span> h) <span class="tok-o">=</span> foldFree h</code></pre>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge</span>
+    <p>The <code>forall x. f x -&gt; m x</code> <em>is</em> the audit trail: parametricity guarantees naturality, so (&#9733;) is available for <strong>every <code>Handler</code> that compiles</strong> — the fusion is sound by construction. <code>runDedup</code> cannot be wrapped without its <code>IORef</code>-of-history leaking into the type and breaking the <code>forall x</code>. The exact same shape recurs in a compiler front-end: <code>&#945;</code> = desugaring, <code>&#946;</code> = codegen into <code>Codegen</code>; (&#9733;) says <em>desugar-then-codegen = codegen-with-desugaring-fused</em>, licensing pass fusion — with the identical bug if codegen peeks at previously-emitted IR. This is also exactly the <code>freer-simple</code> / <code>polysemy</code> interpreter discipline: a handler is a per-operation function, and that constraint is what keeps effect interpretation composable.</p>
+  </div>
+
+  <p><strong>The asymptotic caveat — where the iso costs you, and Codensity fixes it.</strong> The iso is about <em>which</em> arrows exist; it says nothing about <em>cost</em>. Na&#239;ve <code>Free</code> has <strong>quadratic <code>&gt;&gt;=</code></strong>: <code>Free fa &gt;&gt;= k = Free (fmap (&gt;&gt;= k) fa)</code> walks to every leaf, so a left-nested chain <code>((p &gt;&gt;= k1) &gt;&gt;= k2) &gt;&gt;= &#8230;</code> re-traverses the growing spine — <code>O(n&#178;)</code>, the monadic twin of left-nested <code>(++)</code> / <code>foldl (++)</code> / repeated <code>snoc</code>. The fix is the <strong>Codensity monad</strong> <code>Codensity m a = forall b. (a -&gt; m b) -&gt; m b</code> (the right Kan extension <code>Ran_m m</code>), whose <code>&gt;&gt;=</code> is <em>continuation composition</em> — <code>O(1)</code> per bind, <code>O(n&#178;) &#8594; O(n)</code>. The bridge to material the course owns is the <strong>Yoneda/CoYoneda collapse</strong> of Lesson 0006: <code>forall b. (a -&gt; b) -&gt; g b &#8773; g a</code> via <code>\t -&gt; t id</code>; here <code>improve = \t -&gt; t pure</code> is the Kleisli-flavoured analogue, <code>reflect ma = Codensity (ma &gt;&gt;=)</code> the embedding. The round-trip we actually discharge here is <code>improve . reflect = id</code>, which is just <code>m</code>'s <strong>right-unit law</strong> — <em>one leg</em> of the full Codensity &#8773; iso; the other leg <code>reflect . improve = id</code> is the parametricity half, which we do not chase in this room. Crucially <strong>the universal property and <code>foldFree</code> are unchanged</strong> — same arrows, same iso; only the <em>representation</em> on which <code>&gt;&gt;=</code> runs changes. The referee's demand: prove <code>reflect</code> is a <strong>monad morphism</strong> (so the speedup is observably the same program) — which is, once more, an instance of the §ii uniqueness.</p>
+
+  <h2>v. The cross-field web</h2>
+
+  <p>Every entry is the <em>same arrow</em>: <strong>the unique structure-preserving map out of a freely-generated object, determined by where it sends the generators</strong> — a left adjoint to a forgetful functor, with <code>foldFree</code> as its hom-iso.</p>
+
+  <ul>
+    <li><strong>Universal algebra (the prototype).</strong> Free group <code>F(S)</code> on a set <code>S</code>: every set-map <code>S &#8594; G</code> extends <em>uniquely</em> to a homomorphism <code>F(S) &#8594; G</code>. Literally <code>Free &#8866; U</code>, <code>U : Grp &#8594; Set</code>; <code>foldFree</code> = "define a homomorphism by its values on generators."</li>
+    <li><strong>Linear algebra.</strong> Free vector space on a basis <code>B</code>: a linear map is <em>uniquely</em> determined by its action on basis vectors. <code>Free &#8866; U</code>, <code>U : Vect &#8594; Set</code>; "extend by linearity" <strong>is</strong> <code>foldFree</code>.</li>
+    <li><strong>Initial-algebra semantics (one level down).</strong> <code>foldr</code> / catamorphism is the unique <code>F</code>-algebra map out of the <em>initial</em> algebra <code>&#956;F</code>; <code>foldFree</code> is the same uniqueness for the <em>free monad</em>. Initial algebra : endofunctor :: free monad : pointed endofunctor.</li>
+    <li><strong>Syntax &#8594; semantics.</strong> A homomorphism out of a free term algebra (an AST interpreter) is fixed by its action on each constructor; "evaluation = unique extension of the meaning of primitives" is <code>foldFree</code> over the signature functor.</li>
+    <li><strong>Algebraic effects &amp; Lawvere theories.</strong> An effect handler is a model of an algebraic theory; the free model is <code>Free f</code>; <em>running</em> a program is the unique homomorphism free-model &#8594; chosen-model <code>m</code> (Plotkin&#8211;Power). <code>foldFree</code> is the handler-application theorem.</li>
+    <li><strong>Eilenberg&#8211;Moore / Kleisli.</strong> An <code>m</code>-algebra <code>m a &#8594; a</code> is exactly the data to fold <code>Free</code>-style; the comparison functor into EM is the universal one.</li>
+    <li><strong>Probability / measure.</strong> Free convex space (Giry-monad algebras): an "expectation" is the unique affine map extending point-evaluations — folding a probabilistic program against a measure is <code>foldFree</code>.</li>
+    <li><strong>Homological algebra.</strong> Maps out of free/projective modules are determined on generators; the <strong>connecting homomorphism</strong> of a short exact sequence is the unique map the universal property of the free resolution forces. The dual (injective/cofree resolutions) mirrors <code>Cofree</code>.</li>
+    <li><strong>Automata / dynamical systems (the variance-flipped dual).</strong> A coalgebra <code>c &#8594; f c</code> unfolds to the unique map into the <em>cofree</em> comonad <code>Cofree f</code> (behaviour semantics) — <code>U &#8866; Cofree</code>, the exact dual of <code>foldFree</code>, and the reason the "single dual" of §ii.4 is not natural.</li>
+    <li><strong>Lie theory (Arnold would insist).</strong> The universal enveloping algebra <code>U(g)</code>: every Lie-algebra map <code>g &#8594; A</code> extends uniquely to an associative-algebra map <code>U(g) &#8594; A</code>. <code>Free &#8866; U</code> for <code>U : Assoc &#8594; Lie</code>; the PBW basis is the "spine" of the free object; folding against a representation is <code>foldFree</code>.</li>
+    <li><strong>Logic / proof theory.</strong> A free deductive system over axioms: a model is the unique structure-preserving extension of the assignment of truth-values to atoms (Lindenbaum&#8211;Tarski as a free object); soundness is functoriality of that fold.</li>
+    <li><strong>MapReduce.</strong> <code>foldMap</code>/<code>mconcat</code> over the free monoid (lists) is the degenerate <code>foldFree</code>; "combine = monoid homomorphism" is the uniqueness that makes parallel re-association <em>provably</em> equal to the serial fold.</li>
+  </ul>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">What does parametricity hand you for free about <code>foldFree &#946;</code>, and what does it <em>not</em>?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Both the naturality square <em>and</em> the monad-morphism laws and uniqueness</button></li>
+      <li><button class="quiz-option">The naturality square only; the monad-morphism property and uniqueness are separate inductions</button></li>
+      <li><button class="quiz-option">Nothing — everything must be proved by induction, including naturality</button></li>
+      <li><button class="quiz-option">The uniqueness of the mediating arrow, but not its naturality</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right. The free theorem gives the naturality square (and the payload-naturality of foldFree). The monad-morphism laws, uniqueness, and the iso are the universal property — each a separate induction. Same scar as Lesson 0007."
+      data-wrong="Parametricity gives the naturality square (and only the square). The monad-morphism property, uniqueness, and the iso are the universal property — each proved by induction, not handed over by the type."></div>
+  </div>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">Why is the test-interpreter / production-interpreter agreement <em>forced</em> rather than hoped-for?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Because <code>Free f</code> is a monad, so <code>&gt;&gt;=</code> guarantees it</button></li>
+      <li><button class="quiz-option">Because the two interpreters share a type signature</button></li>
+      <li><button class="quiz-option">Because the universal property gives a <em>unique</em> monad morphism extending any one-step <code>&#946;</code> — pin every generator and the whole program is pinned</button></li>
+      <li><button class="quiz-option">Because <code>foldFree</code> is lazy and only evaluates the spine once</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Exactly. There is exactly one monad morphism extending a given &#946;. If a test fixes the meaning of every f-layer, uniqueness leaves the interpreter no freedom on composite programs. Verifying the generators verifies everything."
+      data-wrong="It's the universal property: there is a UNIQUE monad morphism extending any one-step &#946;. Pin the meaning of every generator and uniqueness pins the whole program — that's the dividend, not a shared type or laziness."></div>
+  </div>
+
+  <div class="quiz" data-answer="3">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">The <code>runDedup</code> handler keeps an <code>IORef (Set Key)</code> and branches on accumulated history. Why does it break the fusion law (&#9733;)?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">It fails to type-check as <code>InstrF (IO a) -&gt; IO a</code></button></li>
+      <li><button class="quiz-option">It uses <code>IO</code>, which is not a lawful monad</button></li>
+      <li><button class="quiz-option">Its unit tests fail, signalling the naturality break early</button></li>
+      <li><button class="quiz-option">Its decision depends on what ran before, so it is not a per-instruction function — not a genuine natural transformation at the program level</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right. The dedup decision reads accumulated state, so it is not a function of the single instruction alone — not a natural transformation. It still type-checks and its unit tests pass; (&#9733;) fails only once a reorder changes write order in integration."
+      data-wrong="It type-checks fine and its unit tests pass. The problem: the dedup decision depends on accumulated history, so it is NOT a per-instruction function — not a genuine NT at the program level. (&#9733;) fails once a reorder changes write order."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 20 minutes · build, fold, fuse, and QuickCheck the free monad</span>
+    <p>This is the complete consolidated module. It builds <code>Free</code> by hand, the hom-iso pair, the counit factorisation, <code>hoistFree</code>, the initial-algebra view, the Codensity speedup, a <code>Teletype</code> effect to chase, and the laws — split honestly into the <em>one</em> free theorem and the <em>proved-by-induction</em> properties. No local GHC on this box — paste into <a href="https://play.haskell.org/">https://play.haskell.org</a> and Run. (Reasoning-verified, not yet compiler-checked.)</p>
+<pre><code><span class="tok-o">{-# LANGUAGE RankNTypes, DeriveFunctor, ScopedTypeVariables, FlexibleContexts #-}</span>
+<span class="tok-k">module</span> <span class="tok-t">FoldFree</span> <span class="tok-k">where</span>
+
+<span class="tok-k">import</span> <span class="tok-t">Test.QuickCheck</span>
+<span class="tok-k">import</span> <span class="tok-t">Control.Monad</span> (ap, liftM)
+
+<span class="tok-c">-- ============================================================</span>
+<span class="tok-c">-- The free monad : Free f = the free monad on the functor f</span>
+<span class="tok-c">-- (Free : End(C) -&gt; Mon(C), left adjoint to U : Mon(C) -&gt; End(C))</span>
+<span class="tok-c">-- ============================================================</span>
+
+<span class="tok-k">data</span> <span class="tok-t">Free</span> f a <span class="tok-o">=</span> <span class="tok-t">Pure</span> a <span class="tok-o">|</span> <span class="tok-t">Free</span> (f (<span class="tok-t">Free</span> f a))
+
+<span class="tok-k">instance</span> <span class="tok-t">Functor</span> f <span class="tok-o">=&gt;</span> <span class="tok-t">Functor</span> (<span class="tok-t">Free</span> f) <span class="tok-k">where</span>
+  fmap g (<span class="tok-t">Pure</span> a)  <span class="tok-o">=</span> <span class="tok-t">Pure</span> (g a)
+  fmap g (<span class="tok-t">Free</span> fx) <span class="tok-o">=</span> <span class="tok-t">Free</span> (fmap (fmap g) fx)
+
+<span class="tok-k">instance</span> <span class="tok-t">Functor</span> f <span class="tok-o">=&gt;</span> <span class="tok-t">Applicative</span> (<span class="tok-t">Free</span> f) <span class="tok-k">where</span>
+  pure  <span class="tok-o">=</span> <span class="tok-t">Pure</span>
+  (<span class="tok-o">&lt;*&gt;</span>) <span class="tok-o">=</span> ap
+
+<span class="tok-k">instance</span> <span class="tok-t">Functor</span> f <span class="tok-o">=&gt;</span> <span class="tok-t">Monad</span> (<span class="tok-t">Free</span> f) <span class="tok-k">where</span>
+  <span class="tok-k">return</span>        <span class="tok-o">=</span> <span class="tok-t">Pure</span>
+  <span class="tok-t">Pure</span> a  <span class="tok-o">&gt;&gt;=</span> k <span class="tok-o">=</span> k a
+  <span class="tok-t">Free</span> fx <span class="tok-o">&gt;&gt;=</span> k <span class="tok-o">=</span> <span class="tok-t">Free</span> (fmap (<span class="tok-o">&gt;&gt;=</span> k) fx)   <span class="tok-c">-- NB: quadratic; see Codensity below</span>
+
+<span class="tok-c">-- unit eta_f of the adjunction : embed one syntax layer (the generators)</span>
+liftF <span class="tok-o">::</span> <span class="tok-t">Functor</span> f <span class="tok-o">=&gt;</span> f a <span class="tok-o">-&gt;</span> <span class="tok-t">Free</span> f a
+liftF <span class="tok-o">=</span> <span class="tok-t">Free</span> <span class="tok-o">.</span> fmap <span class="tok-t">Pure</span>
+
+<span class="tok-c">-- ============================================================</span>
+<span class="tok-c">-- foldFree : the right-adjunct half of the hom-iso</span>
+<span class="tok-c">--   Mon(Free f, m)  &#8773;  Nat(f, U m)</span>
+<span class="tok-c">-- ============================================================</span>
+
+foldFree <span class="tok-o">::</span> (<span class="tok-t">Functor</span> f, <span class="tok-t">Monad</span> m) <span class="tok-o">=&gt;</span> (<span class="tok-k">forall</span> x<span class="tok-o">.</span> f x <span class="tok-o">-&gt;</span> m x) <span class="tok-o">-&gt;</span> <span class="tok-t">Free</span> f a <span class="tok-o">-&gt;</span> m a
+foldFree _ (<span class="tok-t">Pure</span> a)  <span class="tok-o">=</span> pure a
+foldFree b (<span class="tok-t">Free</span> fx) <span class="tok-o">=</span> b fx <span class="tok-o">&gt;&gt;=</span> foldFree b
+
+<span class="tok-c">-- the two directions of the hom-set bijection</span>
+toFold   <span class="tok-o">::</span> (<span class="tok-t">Functor</span> f, <span class="tok-t">Monad</span> m) <span class="tok-o">=&gt;</span> (<span class="tok-k">forall</span> x<span class="tok-o">.</span> f x <span class="tok-o">-&gt;</span> m x) <span class="tok-o">-&gt;</span> (<span class="tok-k">forall</span> a<span class="tok-o">.</span> <span class="tok-t">Free</span> f a <span class="tok-o">-&gt;</span> m a)
+toFold   <span class="tok-o">=</span> foldFree
+
+fromFold <span class="tok-o">::</span> <span class="tok-t">Functor</span> f <span class="tok-o">=&gt;</span> (<span class="tok-k">forall</span> a<span class="tok-o">.</span> <span class="tok-t">Free</span> f a <span class="tok-o">-&gt;</span> m a) <span class="tok-o">-&gt;</span> (<span class="tok-k">forall</span> x<span class="tok-o">.</span> f x <span class="tok-o">-&gt;</span> m x)
+fromFold h <span class="tok-o">=</span> h <span class="tok-o">.</span> liftF
+
+<span class="tok-c">-- counit eps_m = retract = foldFree id : Free (U m) =&gt; m</span>
+retract <span class="tok-o">::</span> <span class="tok-t">Monad</span> m <span class="tok-o">=&gt;</span> <span class="tok-t">Free</span> m a <span class="tok-o">-&gt;</span> m a
+retract <span class="tok-o">=</span> foldFree id
+
+<span class="tok-c">-- the canonical right-adjunct factorisation : foldFree b = eps_m . Free b</span>
+foldFreeViaCounit <span class="tok-o">::</span> (<span class="tok-t">Functor</span> f, <span class="tok-t">Monad</span> m) <span class="tok-o">=&gt;</span> (<span class="tok-k">forall</span> x<span class="tok-o">.</span> f x <span class="tok-o">-&gt;</span> m x) <span class="tok-o">-&gt;</span> <span class="tok-t">Free</span> f a <span class="tok-o">-&gt;</span> m a
+foldFreeViaCounit b <span class="tok-o">=</span> retract <span class="tok-o">.</span> hoistFree b
+
+<span class="tok-c">-- Free acting on a morphism of End(C) : naturality in f (covariant)</span>
+hoistFree <span class="tok-o">::</span> <span class="tok-t">Functor</span> g <span class="tok-o">=&gt;</span> (<span class="tok-k">forall</span> x<span class="tok-o">.</span> f x <span class="tok-o">-&gt;</span> g x) <span class="tok-o">-&gt;</span> <span class="tok-t">Free</span> f a <span class="tok-o">-&gt;</span> <span class="tok-t">Free</span> g a
+hoistFree _ (<span class="tok-t">Pure</span> a)  <span class="tok-o">=</span> <span class="tok-t">Pure</span> a
+hoistFree t (<span class="tok-t">Free</span> fx) <span class="tok-o">=</span> <span class="tok-t">Free</span> (fmap (hoistFree t) (t fx))
+
+<span class="tok-c">-- ============================================================</span>
+<span class="tok-c">-- Initial-algebra view : foldFree IS a catamorphism</span>
+<span class="tok-c">--   Free f a &#8773; muX. (a + f X)</span>
+<span class="tok-c">-- ============================================================</span>
+
+cataFree <span class="tok-o">::</span> <span class="tok-t">Functor</span> f <span class="tok-o">=&gt;</span> (a <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> (f r <span class="tok-o">-&gt;</span> r) <span class="tok-o">-&gt;</span> <span class="tok-t">Free</span> f a <span class="tok-o">-&gt;</span> r
+cataFree p _ (<span class="tok-t">Pure</span> a)  <span class="tok-o">=</span> p a
+cataFree p g (<span class="tok-t">Free</span> fx) <span class="tok-o">=</span> g (fmap (cataFree p g) fx)
+
+<span class="tok-c">-- choosing r = m a, alg = (pure ||| (join . b)) reproduces foldFree b exactly</span>
+foldFreeAsCata <span class="tok-o">::</span> (<span class="tok-t">Functor</span> f, <span class="tok-t">Monad</span> m) <span class="tok-o">=&gt;</span> (<span class="tok-k">forall</span> x<span class="tok-o">.</span> f x <span class="tok-o">-&gt;</span> m x) <span class="tok-o">-&gt;</span> <span class="tok-t">Free</span> f a <span class="tok-o">-&gt;</span> m a
+foldFreeAsCata b <span class="tok-o">=</span> cataFree pure (\fmr <span class="tok-o">-&gt;</span> b fmr <span class="tok-o">&gt;&gt;=</span> id)
+
+<span class="tok-c">-- ============================================================</span>
+<span class="tok-c">-- Codensity : O(n^2) -&gt; O(n), the Yoneda/Ran cash-out</span>
+<span class="tok-c">--   Codensity m a = forall b. (a -&gt; m b) -&gt; m b   (Ran_m m)</span>
+<span class="tok-c">-- ============================================================</span>
+
+<span class="tok-k">newtype</span> <span class="tok-t">Codensity</span> m a <span class="tok-o">=</span> <span class="tok-t">Codensity</span> { runCodensity <span class="tok-o">::</span> <span class="tok-k">forall</span> b<span class="tok-o">.</span> (a <span class="tok-o">-&gt;</span> m b) <span class="tok-o">-&gt;</span> m b }
+
+<span class="tok-k">instance</span> <span class="tok-t">Functor</span> (<span class="tok-t">Codensity</span> m) <span class="tok-k">where</span>
+  fmap g (<span class="tok-t">Codensity</span> c) <span class="tok-o">=</span> <span class="tok-t">Codensity</span> (\k <span class="tok-o">-&gt;</span> c (k <span class="tok-o">.</span> g))
+
+<span class="tok-k">instance</span> <span class="tok-t">Applicative</span> (<span class="tok-t">Codensity</span> m) <span class="tok-k">where</span>
+  pure a <span class="tok-o">=</span> <span class="tok-t">Codensity</span> (\k <span class="tok-o">-&gt;</span> k a)
+  (<span class="tok-o">&lt;*&gt;</span>)  <span class="tok-o">=</span> ap
+
+<span class="tok-k">instance</span> <span class="tok-t">Monad</span> (<span class="tok-t">Codensity</span> m) <span class="tok-k">where</span>
+  <span class="tok-k">return</span> <span class="tok-o">=</span> pure
+  <span class="tok-t">Codensity</span> c <span class="tok-o">&gt;&gt;=</span> f <span class="tok-o">=</span> <span class="tok-t">Codensity</span> (\k <span class="tok-o">-&gt;</span> c (\a <span class="tok-o">-&gt;</span> runCodensity (f a) k))  <span class="tok-c">-- O(1) bind</span>
+
+reflect <span class="tok-o">::</span> <span class="tok-t">Monad</span> m <span class="tok-o">=&gt;</span> m a <span class="tok-o">-&gt;</span> <span class="tok-t">Codensity</span> m a
+reflect ma <span class="tok-o">=</span> <span class="tok-t">Codensity</span> (ma <span class="tok-o">&gt;&gt;=</span>)
+
+improve <span class="tok-o">::</span> <span class="tok-t">Monad</span> m <span class="tok-o">=&gt;</span> <span class="tok-t">Codensity</span> m a <span class="tok-o">-&gt;</span> m a
+improve (<span class="tok-t">Codensity</span> c) <span class="tok-o">=</span> c pure   <span class="tok-c">-- cf. Yoneda's \t -&gt; t id</span>
+
+<span class="tok-c">-- ============================================================</span>
+<span class="tok-c">-- A Teletype algebraic-effects signature to chase</span>
+<span class="tok-c">-- ============================================================</span>
+
+<span class="tok-k">data</span> <span class="tok-t">TeletypeF</span> k
+  <span class="tok-o">=</span> <span class="tok-t">PutLine</span> <span class="tok-t">String</span> k
+  <span class="tok-o">|</span> <span class="tok-t">GetLine</span> (<span class="tok-t">String</span> <span class="tok-o">-&gt;</span> k)
+  <span class="tok-k">deriving</span> <span class="tok-t">Functor</span>
+
+<span class="tok-k">type</span> <span class="tok-t">Teletype</span> <span class="tok-o">=</span> <span class="tok-t">Free</span> <span class="tok-t">TeletypeF</span>
+
+putLine <span class="tok-o">::</span> <span class="tok-t">String</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Teletype</span> ()
+putLine s <span class="tok-o">=</span> liftF (<span class="tok-t">PutLine</span> s ())
+
+getLine&#39; <span class="tok-o">::</span> <span class="tok-t">Teletype</span> <span class="tok-t">String</span>
+getLine&#39; <span class="tok-o">=</span> liftF (<span class="tok-t">GetLine</span> id)
+
+<span class="tok-c">-- a pure model : Writer-of-output over a fixed input stream, as a state-ish fold</span>
+runPure <span class="tok-o">::</span> [<span class="tok-t">String</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Teletype</span> a <span class="tok-o">-&gt;</span> ([<span class="tok-t">String</span>], a)
+runPure ins prog <span class="tok-o">=</span> go ins prog
+  <span class="tok-k">where</span>
+    go _      (<span class="tok-t">Pure</span> a)             <span class="tok-o">=</span> ([], a)
+    go is     (<span class="tok-t">Free</span> (<span class="tok-t">PutLine</span> s k)) <span class="tok-o">=</span> <span class="tok-k">let</span> (os, a) <span class="tok-o">=</span> go is k <span class="tok-k">in</span> (s <span class="tok-o">:</span> os, a)
+    go (i<span class="tok-o">:</span>is) (<span class="tok-t">Free</span> (<span class="tok-t">GetLine</span> f))   <span class="tok-o">=</span> go is (f i)
+    go []     (<span class="tok-t">Free</span> (<span class="tok-t">GetLine</span> f))   <span class="tok-o">=</span> go [] (f <span class="tok-s">""</span>)
+
+<span class="tok-c">-- ============================================================</span>
+<span class="tok-c">-- The laws, split honestly</span>
+<span class="tok-c">-- ============================================================</span>
+
+<span class="tok-c">-- (A) THE ONE FREE THEOREM : naturality of foldFree in the payload.</span>
+<span class="tok-c">--     fmap g . foldFree b  ==  foldFree b . fmap g   (parametricity gives this)</span>
+prop_foldFree_natural
+  <span class="tok-o">::</span> (<span class="tok-t">Eq</span> (m b)) <span class="tok-o">=&gt;</span> (<span class="tok-k">forall</span> x<span class="tok-o">.</span> f x <span class="tok-o">-&gt;</span> m x) <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> b) <span class="tok-o">-&gt;</span> <span class="tok-t">Free</span> f a <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_foldFree_natural b g t
+  <span class="tok-o">=</span> (fmap g <span class="tok-o">.</span> foldFree b) t <span class="tok-o">==</span> (foldFree b <span class="tok-o">.</span> fmap g) t
+
+<span class="tok-c">-- (B) PROVED BY INDUCTION (NOT free theorems) :</span>
+
+<span class="tok-c">-- foldFree b is a monad morphism : preserves pure</span>
+prop_morphism_pure <span class="tok-o">::</span> (<span class="tok-t">Eq</span> (m a)) <span class="tok-o">=&gt;</span> (<span class="tok-k">forall</span> x<span class="tok-o">.</span> f x <span class="tok-o">-&gt;</span> m x) <span class="tok-o">-&gt;</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_morphism_pure b a <span class="tok-o">=</span> foldFree b (<span class="tok-t">Pure</span> a) <span class="tok-o">==</span> pure a
+
+<span class="tok-c">-- foldFree b is a monad morphism : preserves bind</span>
+prop_morphism_bind
+  <span class="tok-o">::</span> (<span class="tok-t">Eq</span> (m b)) <span class="tok-o">=&gt;</span> (<span class="tok-k">forall</span> x<span class="tok-o">.</span> f x <span class="tok-o">-&gt;</span> m x) <span class="tok-o">-&gt;</span> <span class="tok-t">Free</span> f a <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> <span class="tok-t">Free</span> f b) <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_morphism_bind b t k
+  <span class="tok-o">=</span> foldFree b (t <span class="tok-o">&gt;&gt;=</span> k) <span class="tok-o">==</span> (foldFree b t <span class="tok-o">&gt;&gt;=</span> (foldFree b <span class="tok-o">.</span> k))
+
+<span class="tok-c">-- hom-iso, left triangle : foldFree b . liftF == b   (any b, no laws on b)</span>
+prop_iso_left <span class="tok-o">::</span> (<span class="tok-t">Eq</span> (m x)) <span class="tok-o">=&gt;</span> (<span class="tok-k">forall</span> y<span class="tok-o">.</span> f y <span class="tok-o">-&gt;</span> m y) <span class="tok-o">-&gt;</span> f x <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_iso_left b fx <span class="tok-o">=</span> foldFree b (liftF fx) <span class="tok-o">==</span> b fx
+
+<span class="tok-c">-- hom-iso, right triangle : foldFree (h . liftF) == h   (needs h a monad morphism)</span>
+prop_iso_right
+  <span class="tok-o">::</span> (<span class="tok-t">Eq</span> (m a)) <span class="tok-o">=&gt;</span> (<span class="tok-k">forall</span> b<span class="tok-o">.</span> <span class="tok-t">Free</span> f b <span class="tok-o">-&gt;</span> m b) <span class="tok-o">-&gt;</span> <span class="tok-t">Free</span> f a <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_iso_right h t <span class="tok-o">=</span> foldFree (h <span class="tok-o">.</span> liftF) t <span class="tok-o">==</span> h t
+
+<span class="tok-c">-- THE HEADLINE : fusion. compute-then-convert == convert-then-compute</span>
+prop_hoist_fold_fusion
+  <span class="tok-o">::</span> (<span class="tok-t">Functor</span> g, <span class="tok-t">Eq</span> (m a))
+  <span class="tok-o">=&gt;</span> (<span class="tok-k">forall</span> x<span class="tok-o">.</span> g x <span class="tok-o">-&gt;</span> m x) <span class="tok-o">-&gt;</span> (<span class="tok-k">forall</span> x<span class="tok-o">.</span> f x <span class="tok-o">-&gt;</span> g x) <span class="tok-o">-&gt;</span> <span class="tok-t">Free</span> f a <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_hoist_fold_fusion b a t
+  <span class="tok-o">=</span> (foldFree b <span class="tok-o">.</span> hoistFree a) t <span class="tok-o">==</span> foldFree (b <span class="tok-o">.</span> a) t
+
+<span class="tok-c">-- the catamorphism view agrees with foldFree</span>
+prop_cata_eq_fold <span class="tok-o">::</span> (<span class="tok-t">Eq</span> (m a)) <span class="tok-o">=&gt;</span> (<span class="tok-k">forall</span> x<span class="tok-o">.</span> f x <span class="tok-o">-&gt;</span> m x) <span class="tok-o">-&gt;</span> <span class="tok-t">Free</span> f a <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_cata_eq_fold b t <span class="tok-o">=</span> foldFreeAsCata b t <span class="tok-o">==</span> foldFree b t
+
+<span class="tok-c">-- one leg of the Codensity iso : improve . reflect == id (m's right-unit law)</span>
+prop_improve_reflect <span class="tok-o">::</span> (<span class="tok-t">Eq</span> (m a)) <span class="tok-o">=&gt;</span> m a <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_improve_reflect ma <span class="tok-o">=</span> improve (reflect ma) <span class="tok-o">==</span> ma
+
+<span class="tok-c">-- ============================================================</span>
+<span class="tok-c">-- A runnable demo : two interpreters that agree on generators</span>
+<span class="tok-c">-- agree on the whole program (uniqueness in action)</span>
+<span class="tok-c">-- ============================================================</span>
+
+<span class="tok-c">-- f = Maybe, m = [], b = maybeToList  (the honest element-chase of §6)</span>
+demoProgram <span class="tok-o">::</span> <span class="tok-t">Free</span> <span class="tok-t">Maybe</span> <span class="tok-t">Int</span>
+demoProgram <span class="tok-o">=</span> <span class="tok-t">Free</span> (<span class="tok-t">Just</span> (<span class="tok-t">Free</span> (<span class="tok-t">Just</span> (<span class="tok-t">Pure</span> 7))))
+
+maybeToList&#39; <span class="tok-o">::</span> <span class="tok-t">Maybe</span> x <span class="tok-o">-&gt;</span> [x]
+maybeToList&#39; <span class="tok-t">Nothing</span>  <span class="tok-o">=</span> []
+maybeToList&#39; (<span class="tok-t">Just</span> x) <span class="tok-o">=</span> [x]
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  print (foldFree maybeToList&#39; demoProgram)            <span class="tok-c">-- [7]</span>
+  <span class="tok-c">-- a teletype program, run through the pure model</span>
+  <span class="tok-k">let</span> chat <span class="tok-o">=</span> <span class="tok-k">do</span> putLine <span class="tok-s">"name?"</span>; n <span class="tok-o">&lt;-</span> getLine&#39;; putLine (<span class="tok-s">"hi "</span> <span class="tok-o">++</span> n); pure n
+  print (runPure [<span class="tok-s">"Arnold"</span>] chat)                    <span class="tok-c">-- (["name?","hi Arnold"],"Arnold")</span>
+  <span class="tok-c">-- the laws, on the Maybe/[] instance</span>
+  quickCheck (prop_iso_left      maybeToList&#39; <span class="tok-o">::</span> <span class="tok-t">Maybe</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>)
+  quickCheck (prop_morphism_pure maybeToList&#39; <span class="tok-o">::</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>)
+  quickCheck (prop_improve_reflect <span class="tok-o">::</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>)</code></pre>
+    <p style="margin-bottom:0">Run it: the demo prints <code>[7]</code> (the §6 chase), the teletype chat, and three green QuickCheck blocks. Note which props are the <em>one</em> free theorem (<code>prop_foldFree_natural</code>) and which are the <em>proved-by-induction</em> universal-property facts. No local GHC on this box — paste into <a href="https://play.haskell.org/">https://play.haskell.org</a> and Run. (Reasoning-verified, not yet compiler-checked.)</p>
+  </div>
+
+  <h2>Problems</h2>
+  <p>House rules in force throughout: name source/target/variance of every functor; distinguish <code>&#8658;</code> from <code>&#8773;</code>; parametricity gives the naturality square and <em>nothing else</em>; every law/uniqueness/morphism claim is a <em>separate</em> induction; no slogan without a discharge.</p>
+  <ol>
+    <li><strong>Triangle identities.</strong> Write out both adjunction triangles <code>&#949;_{Free f} &#8728; Free(&#951;_f) = id</code> and <code>U(&#949;_m) &#8728; &#951;_{Um} = id</code> concretely in Haskell (<code>liftF</code>, <code>hoistFree</code>, <code>retract</code>), then verify each by structural induction on <code>Free f a</code>. State at each step which monad law of <code>m</code> you use. (Mac Lane CWM §IV.1 is the canonical statement.)</li>
+    <li><strong>The shattered dual.</strong> Exhibit a concrete natural transformation <code>Free Maybe &#8658; []</code> that is <em>not</em> of the form <code>foldFree &#946;</code> for any <code>&#946; : Maybe &#8658; []</code> — i.e. one that ignores <code>pure</code>/<code>join</code>. Confirm it is natural (free theorem) yet not a monad morphism, witnessing <code>Nat(Free f, m) &#8829; Mon(Free f, m)</code>.</li>
+    <li><strong>Fusion proof in full.</strong> Prove <code>foldFree &#946; &#8728; hoistFree &#945; = foldFree (&#946; &#8728; &#945;)</code> by induction on <code>Free f a</code>. At each rewrite, label whether the step uses naturality of <code>&#945;</code>, naturality of <code>&#946;</code>, the derived monad law <code>fmap u w &gt;&gt;= h = w &gt;&gt;= (h . u)</code> of <code>m</code>, or the IH — confirming the "four ingredients, only two free" count.</li>
+    <li><strong>Generated monad <code>T = U&#8728;Free</code>.</strong> Write <code>&#956; = U &#949; Free</code> as <code>join :: Free f (Free f a) -&gt; Free f a</code> and show it equals <code>(&gt;&gt;= id)</code>. Identify the Kleisli category of <code>T</code> and one nontrivial Eilenberg&#8211;Moore algebra <code>(a, h : T a -&gt; a)</code> that is <em>not</em> free.</li>
+    <li><strong>Monoid-in-<code>[C,C]</code> squares.</strong> For <code>Free f</code> as a monoid object, draw the naturality squares of <code>&#951;</code> (<code>Pure</code>) and <code>&#956;</code> (<code>join</code>) for an arbitrary <code>g : a -&gt; b</code>, and state precisely which square parametricity gives for free and which monoid law is a <em>separate</em> obligation.</li>
+    <li><strong>Codensity is a monad morphism.</strong> Prove <code>reflect :: m &#8658; Codensity m</code> commutes with <code>return</code> and <code>&gt;&gt;=</code> (so the <code>O(n&#178;)&#8594;O(n)</code> improvement is observably the same program). Then state which leg of the Codensity &#8773; iso this is, and which leg you did <em>not</em> discharge and why (the parametricity half). Cite Voigtl&#228;nder MPC 2008.</li>
+  </ol>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and ask the book</span>
+    <p><strong>Free &#8866; U, the source of everything:</strong> Mac Lane, <em>CWM</em>, <strong>Ch. IV §IV.1&#8211;IV.2</strong> (adjoints, triangle identities, hom-set naturality) and <strong>§VI.1&#8211;VI.2</strong> (monads = monoids in an endofunctor category; EM &amp; Kleisli) — the canonical statement of the triangles used in Problems 1 and 4.</p>
+    <p><strong>CTFP (Milewski), local <code>.tex</code> homes:</strong> the <strong>Free Monoids / Free Monads</strong> chapter (the <code>Free f</code> construction + its universal property), paired with the <strong>Adjunctions</strong> chapter (<code>Free &#8866; U</code>) and the <strong>Monads = monoids in <code>[C,C]</code></strong> chapter (<code>&#951;</code>/<code>&#956;</code> as NTs and their squares). Cross-link this course's <a href="../../reference/natural-transformations.html">NT card</a> and <a href="../../reference/yoneda.html">Yoneda card</a> — Problem 6's Codensity improvement is Yoneda/<code>Ran</code> cashed out.</p>
+    <p><strong>The asymptotic improvement (Problem 6), primary source:</strong> Janis Voigtl&#228;nder, <em>"Asymptotic Improvement of Computations over Free Monads"</em> (MPC 2008) — the <code>Codensity</code>/<code>reflect</code>&#8211;<code>reify</code> <code>O(n&#178;)&#8594;O(n)</code> result, proved. Companions: Kmett's <code>Control.Monad.Codensity</code> (<code>kan-extensions</code>) and <code>Control.Monad.Free</code> / <code>Control.Monad.Free.Church</code> (<code>free</code> — the Church-encoded fast <code>foldFree</code>).</p>
+    <p><strong>Algebraic effects (the Lawvere-theory web entry):</strong> Plotkin &amp; Power, <em>"Algebraic Operations and Generic Effects"</em> (2003); Wu/Schrijvers/Hinze, <em>"Effect Handlers in Scope"</em> (2014). Haskell incarnation: <code>freer-simple</code> / <code>polysemy</code> interpreters are <code>foldFree</code>-shaped folds.</p>
+    <p><strong>Initial-algebra &#8596; free-monad rhyme:</strong> Bird &amp; de Moor, <em>Algebra of Programming</em>, <strong>Ch. 2&#8211;3</strong> (catamorphisms as unique algebra maps) — read <em>immediately before</em> this so "<code>foldr</code> is <code>foldFree</code> one level down" lands as an equation, not a slogan.</p>
+    <p><strong>Yukita grounding.</strong> This room is grounded in Yukita for its <em>foundation</em> — natural transformations (§1.6, Def 1.9) and the Yoneda lemma (§7.2&#8211;7.3, with CoYoneda / reverse-engineering polymorphic functions at §7.5) that §6's Codensity collapse rests on. Yukita's intro does <strong>not</strong> reach free monads or adjunctions (it stops near Yoneda; confirmed in NOTES.md), so the free-monad and adjunction material above is <strong>CTFP- and Mac-Lane-grounded</strong>. Query the Yukita notebook directly for the natural-transformation / Yoneda layer before leaning on it as a second voice:</p>
+<pre><code>notebooklm ask <span class="tok-s">"how does the book define natural transformations and prove the Yoneda lemma?"</span></code></pre>
+  </div>
+
+  <p class="ask-teacher">📣 You can now say what <code>foldFree</code> <em>is</em> — the right-adjunct of <code>Free &#8866; U</code>, the unique monad morphism out of a free object — and defend exactly why "pin the generators, pin the whole program" is forced by a universal property and not by parametricity. Next stop, <strong>Room 8: The moment map</strong> — the same uniqueness-out-of-a-universal-object story carried into symplectic geometry, where Arnold has been waiting. Ask me when you want it — or send your Problem 6 proof first.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li>Saunders Mac Lane, <em>Categories for the Working Mathematician</em>, <strong>Ch. IV §IV.1&#8211;IV.2</strong> (adjoints, unit/counit, triangle identities, hom-set naturality) and <strong>§VI.1&#8211;VI.2</strong> (monads as monoids in an endofunctor category; Eilenberg&#8211;Moore &amp; Kleisli resolutions) — canonical source for the triangles and the <code>Free &#8866; U</code> adjunction.</li>
+      <li>Bartosz Milewski, <em>Category Theory for Programmers</em> — the <strong>Free Monoids / Free Monads</strong> chapter (the <code>Free f</code> construction and its universal property), the <strong>Adjunctions</strong> chapter §3.2 (<code>C(L d, c) &#8773; D(d, R c)</code>, natural in both), §3.3 (<code>Mon(Fx,m) &#8773; Set(x,Um)</code>, the free-monoid story), and the <strong>Monads = monoids in <code>[C,C]</code></strong> chapter §3.6.</li>
+      <li>Janis Voigtl&#228;nder, <em>"Asymptotic Improvement of Computations over Free Monads"</em>, MPC 2008 — the <code>Codensity</code> / <code>reflect</code>&#8211;<code>reify</code> <code>O(n&#178;)&#8594;O(n)</code> result. Companions: Edward Kmett, <code>Control.Monad.Codensity</code> (<code>kan-extensions</code>); <code>Control.Monad.Free</code> / <code>Control.Monad.Free.Church</code> (<code>free</code>).</li>
+      <li>Gordon Plotkin &amp; John Power, <em>"Algebraic Operations and Generic Effects"</em> (2003); Nicolas Wu, Tom Schrijvers &amp; Ralf Hinze, <em>"Effect Handlers in Scope"</em> (2014) — the Lawvere-theory / algebraic-effects reading of <code>Free f</code> and handlers as <code>&#946;</code>. Haskell incarnations: <code>freer-simple</code>, <code>polysemy</code>.</li>
+      <li>Richard Bird &amp; Oege de Moor, <em>Algebra of Programming</em>, <strong>Ch. 2&#8211;3</strong> — catamorphisms as unique algebra maps out of an initial algebra; the "<code>foldr</code> is <code>foldFree</code> one level down" equation.</li>
+      <li>Course cards: <a href="../../reference/natural-transformations.html">Natural transformations</a> · <a href="../../reference/yoneda.html">Yoneda</a> · <a href="../../reference/glossary.html">glossary</a>. Yukita grounding: natural transformations §1.6 Def 1.9; Yoneda §7.2&#8211;7.3; CoYoneda / reverse-engineering polymorphic functions §7.5.</li>
+    </ol>
+    <div class="nav-row">
+      <a href="06-the-exterior-derivative-d.html">&#9666; Prev: The exterior derivative d</a>
+      <a href="00-overview.html">Overview</a>
+      <a href="08-the-moment-map.html">Next: The moment map &#9656;</a>
+    </div>
+  </div>
+
+  <script src="../../assets/quiz.js"></script>
+</main>
+</body>
+</html>

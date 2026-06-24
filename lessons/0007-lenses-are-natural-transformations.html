@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson · Lenses are natural transformations — the forall that composes</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">Lesson 0007 · Part 2 · Optics</p>
+    <h1>Lenses are natural transformations — the <code>forall f</code> that composes</h1>
+    <p class="subtitle">Lesson 0005: a polymorphic <code>F a → G a</code> is a natural transformation, naturality
+      free. Lesson 0006: Yoneda. A <em>lens</em> is both at once — a natural transformation quantified over a
+      <em>functor</em>, which Yoneda collapses into a get/set pair. That single fact is why optics compose with
+      a plain dot.</p>
+    <div class="meta">
+      <span>~11 minutes</span>
+      <span>Win: read &amp; write a lens, and know why <code>l1 . l2</code> just works</span>
+      <span>Source: CTFP §3.7 · §2.6</span>
+    </div>
+  </header>
+
+  <p>You already update nested immutable data every day — <code>{...person, addr: {...person.addr, street: x}}</code>.
+  It's noisy, it doesn't compose, and you rewrite the whole spine to change one leaf. A <strong>lens</strong> is the
+  categorical fix. And the encoding Haskell uses for it isn't an ad-hoc record of a getter and a setter — it's a
+  <em>natural transformation</em>, which is exactly why it behaves so well.</p>
+
+  <h2>The shape: one polymorphic function, quantified over a functor</h2>
+
+  <p>In Lesson 0005 a natural transformation was a function polymorphic in a <em>type</em>:
+  <code>forall a. F a -&gt; G a</code>. The van Laarhoven lens — the encoding the
+  <code>Control.Lens</code> library is built on — is a function polymorphic in a <em>functor</em>:</p>
+
+<pre><code><span class="tok-k">type</span> <span class="tok-t">Lens</span> s a <span class="tok-o">=</span> <span class="tok-k">forall</span> f<span class="tok-o">.</span> <span class="tok-t">Functor</span> f <span class="tok-o">=&gt;</span> (a <span class="tok-o">-&gt;</span> f a) <span class="tok-o">-&gt;</span> (s <span class="tok-o">-&gt;</span> f s)</code></pre>
+
+  <p>Read it as a promise: <em>"hand me a way to visit the part <code>a</code> inside any functorial context
+  <code>f</code>, and I'll hand you back a way to visit the whole <code>s</code> in that same context."</em>
+  <code>s</code> is the big structure (whole), <code>a</code> is the field you're focusing on (part). The
+  <code>forall f</code> needs one language extension at the top of the file:</p>
+
+<pre><code><span class="tok-o">{-# LANGUAGE RankNTypes #-}</span>   <span class="tok-c">-- lets a type alias carry its own forall</span></code></pre>
+
+  <p>Build one from an ordinary getter and setter with the <code>lens</code> combinator:</p>
+
+<pre><code>lens <span class="tok-o">::</span> (s <span class="tok-o">-&gt;</span> a) <span class="tok-o">-&gt;</span> (s <span class="tok-o">-&gt;</span> a <span class="tok-o">-&gt;</span> s) <span class="tok-o">-&gt;</span> <span class="tok-t">Lens</span> s a
+lens get set <span class="tok-o">=</span> \k s <span class="tok-o">-&gt;</span> fmap (set s) (k (get s))
+<span class="tok-c">--                  ^^^^^^^^^^^^ run the visitor on the part, then</span>
+<span class="tok-c">--                  fmap the setter back over whatever f it returns</span></code></pre>
+
+  <h2>One value, two operations — <em>you</em> pick the functor</h2>
+
+  <p>Here is the move that makes lenses feel like magic. The lens is <strong>one</strong> value. You get a
+  reader or a writer out of it purely by <em>choosing which functor to instantiate</em> <code>f</code> with.
+  Two functors you already met do all the work:</p>
+
+  <svg viewBox="0 0 620 300" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="A single lens; instantiating f to Const gives view, instantiating f to Identity gives over"
+       style="width:100%;max-width:560px;display:block;margin:0.6rem auto 0.2rem;font-family:var(--mono);font-size:14px">
+    <defs>
+      <marker id="la" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+      </marker>
+    </defs>
+    <!-- the one lens -->
+    <rect x="170" y="20" width="280" height="46" rx="8" fill="#fcfaf2" stroke="#7a1f12" stroke-width="1.6"/>
+    <text x="310" y="40" fill="#14130f" text-anchor="middle">one lens :: Lens s a</text>
+    <text x="310" y="57" fill="#57534a" text-anchor="middle" font-size="12">∀f. (a → f a) → (s → f s)</text>
+    <!-- branches -->
+    <line x1="250" y1="66" x2="150" y2="120" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#la)"/>
+    <line x1="370" y1="66" x2="470" y2="120" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#la)"/>
+    <text x="150" y="100" fill="#1f4d6b" text-anchor="middle" font-size="12">f = Const a</text>
+    <text x="470" y="100" fill="#1f4d6b" text-anchor="middle" font-size="12">f = Identity</text>
+    <!-- left box: view -->
+    <rect x="40" y="130" width="230" height="64" rx="8" fill="#f2f7fa" stroke="#1f4d6b" stroke-width="1.4"/>
+    <text x="155" y="153" fill="#14130f" text-anchor="middle">view :: Lens s a → s → a</text>
+    <text x="155" y="176" fill="#57534a" text-anchor="middle" font-size="12">Const ignores fmap →</text>
+    <text x="155" y="190" fill="#57534a" text-anchor="middle" font-size="12">only the READ survives</text>
+    <!-- right box: over -->
+    <rect x="350" y="130" width="230" height="64" rx="8" fill="#f2f7fa" stroke="#1f4d6b" stroke-width="1.4"/>
+    <text x="465" y="153" fill="#14130f" text-anchor="middle">over :: Lens s a → (a→a) → s→s</text>
+    <text x="465" y="176" fill="#57534a" text-anchor="middle" font-size="12">Identity is transparent →</text>
+    <text x="465" y="190" fill="#57534a" text-anchor="middle" font-size="12">the WRITE flows through</text>
+    <text x="310" y="240" fill="#7a1f12" text-anchor="middle" font-size="13">Same value. Different functor. Read or write.</text>
+    <text x="310" y="262" fill="#57534a" text-anchor="middle" font-size="12">That collapsing of get + set into one term is the whole trick.</text>
+  </svg>
+
+  <p><code>Const</code> (Lesson 0004's "throw the items away, keep a tag") and <code>Identity</code> (the
+  do-nothing wrapper) are both in <code>base</code>. Watch how each one extracts a different operation:</p>
+
+<pre><code><span class="tok-k">import</span> <span class="tok-t">Data.Functor.Const</span>    (<span class="tok-t">Const</span>(<span class="tok-o">..</span>))   <span class="tok-c">-- newtype Const a b = Const { getConst :: a }</span>
+<span class="tok-k">import</span> <span class="tok-t">Data.Functor.Identity</span> (<span class="tok-t">Identity</span>(<span class="tok-o">..</span>))
+
+<span class="tok-c">-- pick f = Const a : fmap is a no-op, so only get (read) leaks out</span>
+view <span class="tok-o">::</span> <span class="tok-t">Lens</span> s a <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> a
+view l s <span class="tok-o">=</span> getConst (l <span class="tok-t">Const</span> s)
+
+<span class="tok-c">-- pick f = Identity : the wrapper is transparent, so the modify flows through</span>
+over <span class="tok-o">::</span> <span class="tok-t">Lens</span> s a <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> a) <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> s
+over l k s <span class="tok-o">=</span> runIdentity (l (<span class="tok-t">Identity</span> <span class="tok-o">.</span> k) s)
+
+set <span class="tok-o">::</span> <span class="tok-t">Lens</span> s a <span class="tok-o">-&gt;</span> a <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> s
+set l a <span class="tok-o">=</span> over l (<span class="tok-k">const</span> a)</code></pre>
+
+  <p>The reason this works is the functor laws plus parametricity: because the lens must behave the same
+  for <em>every</em> functor, instantiating <code>f</code> can only re-route information already inside it — it
+  cannot invent new behaviour. <code>Const</code> short-circuits the rebuild and leaves the read; <code>Identity</code>
+  lets the rebuild run. (That uniformity across <em>every</em> functor is exactly what parametricity buys you —
+  and it forces the naturality square. Keep reading.)</p>
+
+  <h2>Why it really <em>is</em> a natural transformation</h2>
+
+  <p>Look at the two halves of the type. Both <code>(a -&gt; f a)</code> and <code>(s -&gt; f s)</code> are
+  functors <em>in <code>f</code></em> — give them a natural transformation <code>f ⇒ g</code> and they map it
+  forward by post-composition. A lens is a function between them, polymorphic in <code>f</code>. By Lesson 0005's
+  yardstick that makes it a <strong>natural transformation — one level up</strong>: not between functors of a
+  type, but between functors of a <em>functor</em>, natural in <code>f</code>.</p>
+
+  <div class="callout law">
+    <span class="label">The representation theorem (this is Yoneda again)</span>
+    <p>Run that naturality through the Yoneda lemma you met in 0006 and the entire
+      <code>forall f. Functor f =&gt; (a -&gt; f a) -&gt; (s -&gt; f s)</code> collapses to an ordinary pair:</p>
+<pre><code><span class="tok-t">Lens</span> s a   ≅   (s <span class="tok-o">-&gt;</span> a, &nbsp;s <span class="tok-o">-&gt;</span> a <span class="tok-o">-&gt;</span> s)   <span class="tok-c">-- exactly  get  and  set</span></code></pre>
+    <p>CTFP states the closely related <em>store-coalgebra</em> version directly — a lens-shaped function
+      <code>a -&gt; Store s a</code> is "equivalent to a pair of functions" <code>get</code> / <code>set</code>,
+      and it names the <code>Store</code> (costate) comonad as "the theoretical basis for the <code>lens</code>
+      library."<sup class="cite"><a href="#s1">1</a></sup> The <code>forall f</code> form above is the
+      <em>van Laarhoven repackaging</em> of that same get/set content (the Yoneda derivation is in ref 2).</p>
+    <p>One caution — it's the thing most people get wrong. Parametricity makes the bijection <em>tight</em>:
+      every <code>Lens s a</code> <strong>is</strong> some getter/setter pair and vice versa, with no slack, and
+      it forces <em>naturality</em>. It does <strong>not</strong> force the three lens <em>laws</em>. Lawfulness
+      (<code>get-set</code>, <code>set-get</code>, <code>set-set</code>) is a separate condition on the underlying
+      get/set: a constant getter is a perfectly well-typed inhabitant of <code>Lens s a</code> that breaks
+      <code>get-set</code>. The <code>forall f</code> guarantees you can't smuggle in anything that
+      <em>isn't</em> a get/set pair — it doesn't prove the pair behaves.</p>
+  </div>
+
+  <h2>The payoff: lenses compose with a plain <code>.</code></h2>
+
+  <p>This is the everyday win, and it's a direct corollary of the NT shape. Strip the alias and line up the types
+  at a single <code>f</code>:</p>
+
+<pre><code>street <span class="tok-o">::</span> (<span class="tok-t">String</span>  <span class="tok-o">-&gt;</span> f <span class="tok-t">String</span>)  <span class="tok-o">-&gt;</span> (<span class="tok-t">Address</span> <span class="tok-o">-&gt;</span> f <span class="tok-t">Address</span>)   <span class="tok-c">-- Lens Address String</span>
+addr   <span class="tok-o">::</span> (<span class="tok-t">Address</span> <span class="tok-o">-&gt;</span> f <span class="tok-t">Address</span>) <span class="tok-o">-&gt;</span> (<span class="tok-t">Person</span>  <span class="tok-o">-&gt;</span> f <span class="tok-t">Person</span>)    <span class="tok-c">-- Lens Person Address</span>
+
+addr <span class="tok-o">.</span> street <span class="tok-o">::</span> (<span class="tok-t">String</span> <span class="tok-o">-&gt;</span> f <span class="tok-t">String</span>) <span class="tok-o">-&gt;</span> (<span class="tok-t">Person</span> <span class="tok-o">-&gt;</span> f <span class="tok-t">Person</span>)      <span class="tok-c">-- Lens Person String !</span></code></pre>
+
+  <p>The output of one is the input of the next, so ordinary function composition <code>(.)</code> threads them —
+  exactly the way natural transformations compose vertically (Lesson 0005's "stack two NTs"). No special
+  operator, no library glue. That is the reason van Laarhoven's encoding beat every earlier "record of get/set"
+  lens: those <em>can't</em> compose with <code>.</code>; these can. Reads outer-to-inner, like a path:</p>
+
+<pre><code><span class="tok-k">data</span> <span class="tok-t">Address</span> <span class="tok-o">=</span> <span class="tok-t">Address</span> { _street <span class="tok-o">::</span> <span class="tok-t">String</span>, _city <span class="tok-o">::</span> <span class="tok-t">String</span> } <span class="tok-k">deriving</span> (<span class="tok-t">Show</span>, <span class="tok-t">Eq</span>)
+<span class="tok-k">data</span> <span class="tok-t">Person</span>  <span class="tok-o">=</span> <span class="tok-t">Person</span>  { _name <span class="tok-o">::</span> <span class="tok-t">String</span>, _addr <span class="tok-o">::</span> <span class="tok-t">Address</span> } <span class="tok-k">deriving</span> (<span class="tok-t">Show</span>, <span class="tok-t">Eq</span>)
+
+addr   <span class="tok-o">=</span> lens _addr   (\p a <span class="tok-o">-&gt;</span> p { _addr   <span class="tok-o">=</span> a })   <span class="tok-o">::</span> <span class="tok-t">Lens</span> <span class="tok-t">Person</span> <span class="tok-t">Address</span>
+street <span class="tok-o">=</span> lens _street (\adr new <span class="tok-o">-&gt;</span> adr { _street <span class="tok-o">=</span> new })   <span class="tok-o">::</span> <span class="tok-t">Lens</span> <span class="tok-t">Address</span> <span class="tok-t">String</span>
+
+alice <span class="tok-o">=</span> <span class="tok-t">Person</span> <span class="tok-s">"Alice"</span> (<span class="tok-t">Address</span> <span class="tok-s">"1 Infinite Loop"</span> <span class="tok-s">"Cupertino"</span>)
+
+view (addr <span class="tok-o">.</span> street) alice                 <span class="tok-c">-- "1 Infinite Loop"</span>
+over (addr <span class="tok-o">.</span> street) (map toUpper) alice   <span class="tok-c">-- a new Person; its street now "1 INFINITE LOOP"</span></code></pre>
+
+  <p>(New syntax: <code>adr { _street = new }</code> is Haskell's <strong>record-update</strong> form — "a copy of
+  <code>adr</code> with <code>_street</code> replaced by <code>new</code>", the exact analogue of the
+  <code>{...person, addr: …}</code> spread you opened with. The setter <em>is</em> that spread; the lens just
+  hides it and makes it compose.)</p>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge — optics everywhere</span>
+    <p>This is one of the highest-leverage patterns to recognise in shipping code:</p>
+    <p>• <strong>Effect / TS:</strong> <code>@effect/Optic</code> — <code>Optic.modify</code> is <code>over</code>,
+      <code>Optic.get</code> is <code>view</code>, and you build deep optics by piping/composing small ones
+      (<code>monocle-ts</code> does the same with <code>.compose</code>). • <strong>Redux:</strong> a
+      <em>selector</em> is <code>get</code> and a <em>reducer</em> is <code>set</code> — together they're a lens
+      onto a slice of the store. • <strong>Immer:</strong> <code>produce(state, draft =&gt; …)</code> is literally
+      <code>over</code> on the whole-state lens. • <strong>Rust:</strong> <code>druid::Lens</code>,
+      <code>lens-rs</code>, and the field-path syntax of <code>&amp;mut</code> focusing.</p>
+    <p>The thing every one of these gets right — and what you can now <em>explain</em> — is that focusing composes:
+      <code>lensA.compose(lensB)</code> lets you update a leaf five levels deep without hand-rebuilding the four
+      layers above it. The categorical reason is the one above: optics are natural transformations, and NTs
+      compose.</p>
+  </div>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">A van Laarhoven <code>Lens s a</code> is, in Haskell:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">A function polymorphic over every functor <code>f</code></button></li>
+      <li><button class="quiz-option">A record pairing a getter with a setter value</button></li>
+      <li><button class="quiz-option">A typeclass with <code>view</code> and <code>over</code> methods</button></li>
+      <li><button class="quiz-option">A pair of natural transformations between two types</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Yes: forall f. Functor f =&gt; (a -&gt; f a) -&gt; (s -&gt; f s). One term, polymorphic in the functor f — a natural transformation one level up."
+      data-wrong="It's forall f. Functor f =&gt; (a -&gt; f a) -&gt; (s -&gt; f s): one term, polymorphic in the functor f — a natural transformation one level up."></div>
+  </div>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">How do <code>view</code> (read) and <code>over</code> (write) come from <em>one</em> lens?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">By pattern matching on the data structure</button></li>
+      <li><button class="quiz-option">By defining two separate lens functions</button></li>
+      <li><button class="quiz-option">By instantiating the functor <code>f</code> differently</button></li>
+      <li><button class="quiz-option">By overloading them through a Lens class</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Pick f = Const a and fmap is a no-op, leaving the read (view); pick f = Identity and the wrapper is transparent, letting the write through (over)."
+      data-wrong="You pick the functor: f = Const a makes fmap a no-op (view); f = Identity is transparent so the modify flows through (over). One value, two ops."></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">Why do two lenses compose with a plain <code>.</code>?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">A bespoke compose operator threads them</button></li>
+      <li><button class="quiz-option">Their types line up the way NTs compose</button></li>
+      <li><button class="quiz-option">The Lens typeclass derives the composition</button></li>
+      <li><button class="quiz-option">Monad bind sequences the two field updates</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="The output (a -&gt; f a) -&gt; (s -&gt; f s) of one feeds the input of the next, so (.) threads them — exactly how natural transformations compose vertically."
+      data-wrong="It's just (.): one lens's output type is the next one's input, so function composition threads them — like NTs composing vertically."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 5 minutes · build &amp; compose a lens</span>
+    <p>Define the <code>city</code> lens (one line), compose it onto <code>addr</code>, and watch read, write, and
+      the lens laws all hold. No local <code>runghc</code> on this box — paste the whole thing into
+      <a href="https://play.haskell.org/">play.haskell.org</a> and hit Run.</p>
+<pre><code><span class="tok-o">{-# LANGUAGE RankNTypes #-}</span>
+<span class="tok-k">import</span> <span class="tok-t">Data.Functor.Const</span>    (<span class="tok-t">Const</span>(<span class="tok-o">..</span>))
+<span class="tok-k">import</span> <span class="tok-t">Data.Functor.Identity</span> (<span class="tok-t">Identity</span>(<span class="tok-o">..</span>))
+<span class="tok-k">import</span> <span class="tok-t">Data.Char</span> (toUpper)
+
+<span class="tok-k">type</span> <span class="tok-t">Lens</span> s a <span class="tok-o">=</span> <span class="tok-k">forall</span> f<span class="tok-o">.</span> <span class="tok-t">Functor</span> f <span class="tok-o">=&gt;</span> (a <span class="tok-o">-&gt;</span> f a) <span class="tok-o">-&gt;</span> (s <span class="tok-o">-&gt;</span> f s)
+
+lens <span class="tok-o">::</span> (s <span class="tok-o">-&gt;</span> a) <span class="tok-o">-&gt;</span> (s <span class="tok-o">-&gt;</span> a <span class="tok-o">-&gt;</span> s) <span class="tok-o">-&gt;</span> <span class="tok-t">Lens</span> s a
+lens get set <span class="tok-o">=</span> \k s <span class="tok-o">-&gt;</span> fmap (set s) (k (get s))
+
+view <span class="tok-o">::</span> <span class="tok-t">Lens</span> s a <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> a
+view l s <span class="tok-o">=</span> getConst (l <span class="tok-t">Const</span> s)
+
+over <span class="tok-o">::</span> <span class="tok-t">Lens</span> s a <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> a) <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> s
+over l k s <span class="tok-o">=</span> runIdentity (l (<span class="tok-t">Identity</span> <span class="tok-o">.</span> k) s)
+
+set <span class="tok-o">::</span> <span class="tok-t">Lens</span> s a <span class="tok-o">-&gt;</span> a <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> s
+set l a <span class="tok-o">=</span> over l (<span class="tok-k">const</span> a)
+
+<span class="tok-k">data</span> <span class="tok-t">Address</span> <span class="tok-o">=</span> <span class="tok-t">Address</span> { _street <span class="tok-o">::</span> <span class="tok-t">String</span>, _city <span class="tok-o">::</span> <span class="tok-t">String</span> } <span class="tok-k">deriving</span> (<span class="tok-t">Show</span>, <span class="tok-t">Eq</span>)
+<span class="tok-k">data</span> <span class="tok-t">Person</span>  <span class="tok-o">=</span> <span class="tok-t">Person</span>  { _name <span class="tok-o">::</span> <span class="tok-t">String</span>, _addr <span class="tok-o">::</span> <span class="tok-t">Address</span> } <span class="tok-k">deriving</span> (<span class="tok-t">Show</span>, <span class="tok-t">Eq</span>)
+
+addr <span class="tok-o">::</span> <span class="tok-t">Lens</span> <span class="tok-t">Person</span> <span class="tok-t">Address</span>
+addr <span class="tok-o">=</span> lens _addr (\p a <span class="tok-o">-&gt;</span> p { _addr <span class="tok-o">=</span> a })
+
+city <span class="tok-o">::</span> <span class="tok-t">Lens</span> <span class="tok-t">Address</span> <span class="tok-t">String</span>
+city <span class="tok-o">=</span> lens _city (\a c <span class="tok-o">-&gt;</span> a { _city <span class="tok-o">=</span> c })   <span class="tok-c">-- try it yourself first (mirror `addr` above)</span>
+
+personCity <span class="tok-o">::</span> <span class="tok-t">Lens</span> <span class="tok-t">Person</span> <span class="tok-t">String</span>
+personCity <span class="tok-o">=</span> addr <span class="tok-o">.</span> city   <span class="tok-c">-- try it yourself first: compose with a plain (.)</span>
+
+alice <span class="tok-o">=</span> <span class="tok-t">Person</span> <span class="tok-s">"Alice"</span> (<span class="tok-t">Address</span> <span class="tok-s">"1 Infinite Loop"</span> <span class="tok-s">"Cupertino"</span>)
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  print (view personCity alice)                          <span class="tok-c">-- "Cupertino"</span>
+  print (over personCity (map toUpper) alice)            <span class="tok-c">-- whole Person; _city now "CUPERTINO"</span>
+  print (view personCity (set personCity <span class="tok-s">"Reno"</span> alice) <span class="tok-o">==</span> <span class="tok-s">"Reno"</span>)            <span class="tok-c">-- set-get law: True</span>
+  print (set personCity (view personCity alice) alice <span class="tok-o">==</span> alice)          <span class="tok-c">-- get-set law: True</span></code></pre>
+    <p style="margin-bottom:0">Both law lines print <code>True</code> because the getter/setter you built from
+      record fields are themselves well-behaved — the <code>forall f</code> type carries them faithfully, it
+      doesn't <em>invent</em> lawfulness. (Feed <code>lens</code> a getter that ignores its argument and watch a
+      law line flip to <code>False</code>.) The two answer lines are shown — cover them, write them from memory,
+      then run; send them and I'll check.</p>
+  </div>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and ask the book</span>
+    <p><strong>CTFP §3.7 "The Store Comonad"</strong><sup class="cite"><a href="#s1">1</a></sup> — local
+      <code>src/content/3.7/comonads.tex</code>. States the lens ⇔ get/set equivalence and names the
+      <code>Store</code> (costate) comonad as the theoretical basis of the <code>lens</code> library.</p>
+    <p><strong>CTFP §2.6 "The Yoneda Embedding"</strong><sup class="cite"><a href="#s2">2</a></sup> — local
+      <code>src/content/2.6/yoneda-embedding.tex</code>. Points to Milewski's
+      <em>"From Lenses to Yoneda Embedding"</em> for the <code>forall f</code> representation you used here.</p>
+    <p><strong>Note on the spine:</strong> Yukita's intro doesn't appear to cover optics, so this lesson is CTFP-grounded —
+      it's the place where your 0005 (NT) and 0006 (Yoneda) cash out into one shipping-grade tool. Want a second
+      voice on the Store comonad behind it?</p>
+<pre><code>notebooklm ask <span class="tok-s">"is there a costate / store comonad or a lens example in the book?"</span></code></pre>
+  </div>
+
+  <p class="ask-teacher">📣 You can now read the scariest type in the <code>lens</code> library and say what it
+  <em>is</em> (an NT), why it's lawful (Yoneda/parametricity), and why it composes (<code>.</code>). Next stop in
+  Part 2: <strong>Prisms &amp; Traversals</strong> — the same trick with <code>Applicative</code> and
+  <code>Either</code> instead of <code>Functor</code>, giving optics for sum types and many-targets. Ask me when
+  you want it — or send your task lines first.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li id="s1">Bartosz Milewski, <em>Category Theory for Programmers</em>, §3.7 "Comonads" — "The Store Comonad"
+        (Store/costate comonad as the basis of the <code>lens</code> library; a lens-shaped function
+        <code>a -&gt; Store s a</code> is equivalent to a <code>get</code>/<code>set</code> pair) — local
+        <code>src/content/3.7/comonads.tex</code>. <em>Naming caveat:</em> CTFP's example takes the whole to be
+        <code>a</code> and the part <code>s</code>; this lesson uses the <code>Control.Lens</code> convention
+        (<code>Lens s a</code> = whole <code>s</code>, part <code>a</code>).</li>
+      <li id="s2">Bartosz Milewski, <em>Category Theory for Programmers</em>, §2.6 "The Yoneda Embedding" (the
+        Yoneda-embedding representation of lenses) — local <code>src/content/2.6/yoneda-embedding.tex</code>,
+        citing <em>"From Lenses to Yoneda Embedding"</em>. The van Laarhoven encoding
+        <code>forall f. Functor f =&gt; (a -&gt; f a) -&gt; (s -&gt; f s)</code> is the form used by
+        <code>Control.Lens</code>. Course refs:
+        <a href="../reference/natural-transformations.html">NT card</a> ·
+        <a href="../reference/yoneda.html">Yoneda card</a> ·
+        <a href="../reference/glossary.html">glossary</a>.</li>
+    </ol>
+    <div class="nav-row">
+      <a href="0006-the-yoneda-lemma.html">◂ Lesson: The Yoneda lemma</a>
+      <a href="0005-natural-transformations.html">Revisit ▸ Natural transformations</a>
+    </div>
+  </div>
+
+  <script src="../assets/quiz.js"></script>
+</main>
+</body>
+</html>

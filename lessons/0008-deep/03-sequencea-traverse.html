@@ -1,0 +1,1033 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deep Dive · sequenceA / traverse — the categorical Fubini</title>
+<link rel="stylesheet" href="../../assets/lesson.css">
+<script>window.MathJax={tex:{inlineMath:[['$','$'],['\\(','\\)']],displayMath:[['$$','$$'],['\\[','\\]']]},svg:{fontCache:'global'}};</script>
+<script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">DEEP DIVE 0008 · ROOM 3 · NATURAL TRANSFORMATIONS</p>
+    <h1><code>sequenceA</code> / <code>traverse</code> — the categorical Fubini</h1>
+    <p class="subtitle"><em><code>sequenceA :: t (f a) → f (t a)</code> is a <strong>layer swap</strong>: it commutes a
+      <strong>shape</strong> functor <code>t</code> past an <strong>effect</strong> functor <code>f</code>, natural in
+      the payload (parametricity), lax-monoidal in the effect (the <code>Applicative</code> structure), and — read
+      correctly — one coherent natural transformation indexed by applicative functors. It is the type-level avatar of
+      Fubini's theorem.</em></p>
+    <div class="meta">
+      <span>~24 minutes</span>
+      <span>Win: name the arrow, chase one element, give the general proof, and find where the iso degrades to a one-way ⇒</span>
+      <span>Source: McBride–Paterson · Jaskelioff–Rypáček · Gibbons–Oliveira · Yukita §1.6/§7</span>
+    </div>
+  </header>
+
+  <p><strong>One sentence.</strong> <code>sequenceA :: t (f a) → f (t a)</code> is a <em>layer swap</em>: it commutes a
+  <strong>shape</strong> functor <code>t</code> past an <strong>effect</strong> functor <code>f</code>, in a way that is
+  natural in the payload <code>a</code> (parametricity), lax-monoidal in the effect <code>f</code> (the
+  <code>Applicative</code> structure), and — read correctly — <em>one</em> coherent natural transformation
+  $t \circ (-) \Rightarrow (-) \circ t$ indexed by applicative functors. It is the type-level avatar of Fubini's
+  theorem.</p>
+
+  <p>You have met natural transformations as <code>forall a. F a -&gt; G a</code> (Lesson 0005), Yoneda as the collapse
+  of <code>forall b. (a-&gt;b) -&gt; f b ≅ f a</code> (0006), lenses as a natural transformation <em>one level up</em>,
+  natural in a functor <code>f</code> (0007), and the <code>Functor → Applicative</code> dial that turns a lens into a
+  traversal (0008). <code>sequenceA</code> sits at the same altitude as the lens but points the other way: it is a
+  transformation between two <em>composite</em> functors, and — like Fubini's theorem for integrals or linearity of
+  expectation for sums — its entire content is <strong>commuting the order of two layers</strong>.</p>
+
+  <p>This lesson does <em>not</em> settle for the element-chase you'd write for <code>[Maybe a]</code>. We lift that
+  chase to the general statement, in Arnold's spirit: never accept the swap as a slogan — point at the concrete arrow,
+  name the two categories it lives between, chase one element, give one <em>general</em> proof, and find the exact place
+  where the convenient iso degrades to a one-way ⇒.</p>
+
+  <h2>(i) The picture</h2>
+
+<pre><code>sequenceA <span class="tok-o">::</span> (<span class="tok-t">Traversable</span> t, <span class="tok-t">Applicative</span> f) <span class="tok-o">=&gt;</span> t (f a) <span class="tok-o">-&gt;</span> f (t a)
+traverse  <span class="tok-o">::</span> (<span class="tok-t">Traversable</span> t, <span class="tok-t">Applicative</span> f) <span class="tok-o">=&gt;</span> (a <span class="tok-o">-&gt;</span> f b) <span class="tok-o">-&gt;</span> t a <span class="tok-o">-&gt;</span> f (t b)
+<span class="tok-c">-- sequenceA = traverse id ;  traverse g = sequenceA . fmap g</span></code></pre>
+
+  <p>A <code>t</code>-shaped container of <code>f</code>-effects — <code>[IO a]</code>, <code>Tree (Maybe a)</code>,
+  <code>Vector (Validation e a)</code> — becomes one <code>f</code>-effect producing a <code>t</code>-shaped container —
+  <code>IO [a]</code>, <code>Maybe (Tree a)</code>, <code>Validation e (Vector a)</code>. Run all the effects in the
+  order the container fixes; collect the results back into the same shape. <em>A box of effects becomes one effect
+  returning a box.</em></p>
+
+  <p>Hold the central caution before any diagram. <code>sequenceA</code> is in general a natural transformation, a
+  one-way <code>⇒</code>, <strong>not</strong> a natural isomorphism. The two layers do not commute as objects
+  ($t \circ f \not\cong f \circ t$); there is only a canonical, choice-free <em>arrow</em> one way, and the existence of
+  an inverse is a separate and usually false claim. The whole discipline of this lesson lives in that gap.</p>
+
+  <p>The same motif — <em>swap two independent layers, accumulating along the way</em> — is one theorem in many costumes:
+  Fubini's $\int\int = \int\int$, linearity of expectation $E[\sum X_i] = \sum E[X_i]$, matrix transpose, the valid
+  quantifier exchange $\exists\forall \vdash \forall\exists$. We will earn each of these as an instance, not assert them
+  as analogies.</p>
+
+  <h2>(ii) The precise mathematics</h2>
+
+  <h3>II.0 The two players, and the variance of everything</h3>
+
+  <p>Work in <strong>Hask</strong> (objects: Haskell types; morphisms: total functions; we reason up to parametricity,
+  ignoring ⊥). Two functors:</p>
+
+  <ul>
+    <li>a <strong>traversable shape</strong> $t : \mathbf{Hask} \to \mathbf{Hask}$, a <em>covariant</em> endofunctor
+      that is moreover <code>Traversable</code> (laws in II.4);</li>
+    <li>an <strong>applicative effect</strong> $f : \mathbf{Hask} \to \mathbf{Hask}$, a <em>covariant</em> endofunctor
+      equipped with lax monoidal structure <code>(pure, (&lt;*&gt;))</code>, i.e. a lax monoidal functor
+      $(\mathbf{Hask}, \times, ()) \to (\mathbf{Hask}, \times, ())$.</li>
+  </ul>
+
+  <p>Set <code>P a = t (f a)</code> and <code>Q a = f (t a)</code>. Both <code>P</code> and <code>Q</code> are
+  <strong>covariant endofunctors</strong> $\mathbf{Hask} \to \mathbf{Hask}$:
+  <code>fmap_P = fmap_t . fmap (fmap_f)</code>, <code>fmap_Q = fmap_f . fmap_t</code> (composites of covariant functors
+  are covariant). <strong>No contravariant leg, no pullback, no dual appears anywhere in this room</strong> — a
+  deliberate contrast to the contravariant neighbours of Lesson 0004 (<code>Op</code>, <code>Predicate</code>) and a
+  contrast to the curvature/spectral-sequence neighbours below, where the obstruction <em>is</em> a named invariant.
+  Watch this carefully: the asymmetry that breaks the iso is <strong>not</strong> a variance flip; it is purely that
+  effects can <em>multiply or annihilate shape</em>.</p>
+
+  <p>There are <strong>two genuinely different naturality statements</strong>, and the House Rules demand we keep them
+  apart, because they live in different categories and are bought by different theorems.</p>
+
+  <h3>II.1 Naturality #1 — in the payload <code>a</code> (free, from <code>forall a</code>)</h3>
+
+  <p>Fix <code>t</code> and <code>f</code>. Then <code>sequenceA_{t,f} : P ⇒ Q</code> is a natural transformation between
+  two <em>covariant</em> endofunctors of <code>a</code> in the functor category $[\mathbf{Hask}, \mathbf{Hask}]$:</p>
+
+  $$ \mathsf{seq} : (t \circ f) \;\Rightarrow\; (f \circ t). $$
+
+  <p>The naturality square, for any <code>h :: a → b</code>:</p>
+
+  <svg viewBox="0 0 560 230" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="Naturality square for sequenceA: t(f a) to f(t a) by seq, both sides mapped by h, square commutes"
+       style="width:100%;max-width:560px;display:block;margin:0.6rem auto 0.2rem;font-family:var(--mono);font-size:14px">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+      </marker>
+    </defs>
+    <!-- corners -->
+    <text x="120" y="48" fill="#14130f" text-anchor="middle">t (f a)</text>
+    <text x="440" y="48" fill="#14130f" text-anchor="middle">f (t a)</text>
+    <text x="120" y="196" fill="#14130f" text-anchor="middle">t (f b)</text>
+    <text x="440" y="196" fill="#14130f" text-anchor="middle">f (t b)</text>
+    <!-- top arrow seq -->
+    <line x1="165" y1="43" x2="395" y2="43" stroke="#57534a" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="280" y="32" fill="#7a1f12" text-anchor="middle" font-size="13">seq</text>
+    <!-- bottom arrow seq -->
+    <line x1="165" y1="191" x2="395" y2="191" stroke="#57534a" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="280" y="216" fill="#7a1f12" text-anchor="middle" font-size="13">seq</text>
+    <!-- left arrow t(f h) -->
+    <line x1="120" y1="62" x2="120" y2="176" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="108" y="124" fill="#1f4d6b" text-anchor="end" font-size="13">t (f h)</text>
+    <!-- right arrow f(t h) -->
+    <line x1="440" y1="62" x2="440" y2="176" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#ar)"/>
+    <text x="452" y="124" fill="#1f4d6b" text-anchor="start" font-size="13">f (t h)</text>
+  </svg>
+
+  $$
+  \mathsf{fmap}_f(\mathsf{fmap}_t\,h)\circ\mathsf{seq} \;=\; \mathsf{seq}\circ \mathsf{fmap}_t(\mathsf{fmap}_f\,h).
+  $$
+
+  <p><strong>This square is handed to you for free by parametricity over <code>a</code></strong> (Reynolds / Wadler,
+  <em>Theorems for Free!</em>; Yukita §1.6, Def 1.9, the naturality square Fig 1.15): the polymorphic type
+  <code>forall a. t (f a) -&gt; f (t a)</code> <em>is</em> the data of a natural transformation, no proof of the square
+  needed. The slogan from Lesson 0008 holds — <em>parametricity is naturality</em> — <strong>but only this one
+  square.</strong></p>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>House-rule boundary (do not over-claim).</strong> The free theorem gives you <em>only</em> this square. It
+      does <strong>not</strong> give you that <code>seq</code> respects the <code>Traversable</code>/<code>Applicative</code>
+      laws; does <strong>not</strong> give uniqueness; does <strong>not</strong> give the iso; does <strong>not</strong>
+      give a monad-morphism property. Those are separate obligations, discharged in II.3–II.5 by induction, not by the
+      <code>forall</code>.</p>
+  </div>
+
+  <h3>II.2 Naturality #2 — in the effect <code>f</code> (constrained, over applicative morphisms only)</h3>
+
+  <p>This is the deeper and more-often-missed naturality, and it is <em>constrained</em> polymorphism.
+  <code>Traversable</code>'s real type quantifies the effect:</p>
+
+<pre><code>traverse <span class="tok-o">::</span> <span class="tok-k">forall</span> f<span class="tok-o">.</span> <span class="tok-t">Applicative</span> f <span class="tok-o">=&gt;</span> (a <span class="tok-o">-&gt;</span> f b) <span class="tok-o">-&gt;</span> t a <span class="tok-o">-&gt;</span> f (t b)</code></pre>
+
+  <p>The <code>forall f. Applicative f =&gt;</code> is polymorphism over the <strong>category of applicative functors and
+  applicative morphisms</strong>, <em>not</em> over all natural transformations. An <strong>applicative morphism</strong>
+  <code>φ : f ⇒ g</code> is a natural transformation that preserves the lax monoidal structure:</p>
+
+  $$ \varphi(\mathsf{pure}\,x) = \mathsf{pure}\,x, \qquad \varphi(u \mathbin{\langle*\rangle} v) = \varphi\,u \mathbin{\langle*\rangle} \varphi\,v. $$
+
+  <p>The Traversable <strong>naturality law</strong> demands that <code>traverse</code> commute with every such
+  <code>φ</code>:</p>
+
+  $$ \varphi \circ \mathsf{traverse}\;g \;=\; \mathsf{traverse}\,(\varphi\circ g), \qquad\text{equivalently}\qquad \varphi \circ \mathsf{seq}_f \;=\; \mathsf{seq}_g \circ \mathsf{fmap}_t\,\varphi. \tag{$\star$}$$
+
+  <svg viewBox="0 0 560 230" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="Naturality in the effect: seq_f then phi equals fmap_t phi then seq_g"
+       style="width:100%;max-width:560px;display:block;margin:0.6rem auto 0.2rem;font-family:var(--mono);font-size:14px">
+    <defs>
+      <marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" fill="#57534a"/>
+      </marker>
+    </defs>
+    <text x="120" y="48" fill="#14130f" text-anchor="middle">t (f a)</text>
+    <text x="440" y="48" fill="#14130f" text-anchor="middle">f (t a)</text>
+    <text x="120" y="196" fill="#14130f" text-anchor="middle">t (g a)</text>
+    <text x="440" y="196" fill="#14130f" text-anchor="middle">g (t a)</text>
+    <line x1="165" y1="43" x2="395" y2="43" stroke="#57534a" stroke-width="1.6" marker-end="url(#ar2)"/>
+    <text x="280" y="32" fill="#7a1f12" text-anchor="middle" font-size="13">seq_f</text>
+    <line x1="165" y1="191" x2="395" y2="191" stroke="#57534a" stroke-width="1.6" marker-end="url(#ar2)"/>
+    <text x="280" y="216" fill="#7a1f12" text-anchor="middle" font-size="13">seq_g</text>
+    <line x1="120" y1="62" x2="120" y2="176" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#ar2)"/>
+    <text x="108" y="124" fill="#1f4d6b" text-anchor="end" font-size="13">fmap_t φ</text>
+    <line x1="440" y1="62" x2="440" y2="176" stroke="#1f4d6b" stroke-width="1.6" marker-end="url(#ar2)"/>
+    <text x="452" y="124" fill="#1f4d6b" text-anchor="start" font-size="13">φ</text>
+  </svg>
+
+  <div class="callout aside">
+    <span class="label">Caution</span>
+    <p><strong>House-rule boundary (constrained polymorphism).</strong> <code>forall f. Applicative f =&gt; …</code> hands
+      you a free theorem <strong>quantified over applicative homomorphisms only</strong>. $(\star)$ is <em>false</em> for
+      a general natural transformation <code>f ⇒ g</code> that fails to preserve <code>pure</code>/<code>&lt;*&gt;</code>
+      (counterexample in II.7). And — sharper still — the <em>shape</em> of $(\star)$ is what parametricity gives; the
+      <em>hypothesis</em> "<code>φ</code> is an applicative morphism" is an assumption you supply, and the law's holding
+      for a <strong>user-written</strong> <code>Traversable</code> instance is <em>not</em> free either — it is the
+      Traversable axiom, proved by induction (II.3).</p>
+  </div>
+
+  <p>So <code>sequenceA</code> is best read not as one arrow but as a <strong>single transformation natural in two
+  arguments</strong>: a family indexed by <code>(a, f)</code>, natural in <code>a</code> over all of <code>Hask</code>,
+  and natural in <code>f</code> over the <em>sub</em>category of applicatives and their morphisms.</p>
+
+  <h3>II.3 A general proof of $(\star)$ (not one element) — the representation theorem</h3>
+
+  <p>We prove the substantive naturality, <em>uniformly in <code>t</code></em>, via the <strong>representation theorem
+  for traversables</strong> (Jaskelioff–Rypáček, <em>An Investigation of the Laws of Traversals</em>, MSFP 2012;
+  Gibbons–Oliveira, <em>The Essence of the Iterator Pattern</em>, 2009).</p>
+
+  <div class="callout law">
+    <span class="label">Traversable ≅ finitary container</span>
+    <p>A lawful <code>Traversable t</code> is naturally isomorphic to a dependent sum of "shape with <code>n</code>
+      numbered holes":</p>
+    $$ t\,a \;\cong\; \textstyle\sum_{s : S}\; (\,\mathsf{Pos}(s) \to a\,) \;=\; \int^{n}\; t_n \times a^{n}, $$
+    <p>where <code>S</code> is a set of shapes, <code>Pos(s)</code> the (finite) position set of shape <code>s</code> —
+      equivalently a coproduct of representables <code>(Fin n →)</code> weighted by the shapes of size <code>n</code>.
+      Concretely: every <code>t a</code> is <strong>a shape plus an ordered list of its elements</strong>;
+      <code>toList :: t a -&gt; [a]</code> <em>plus the shape</em> is a complete invariant.</p>
+  </div>
+
+  <p>Given this, every lawful traversal <strong>is</strong> the canonical one: <code>traverse g</code> decomposes
+  <code>t a</code> into <code>(shape, [a₁,…,aₙ])</code>, applies <code>g</code> pointwise to get <code>[f b]</code>, folds
+  them with the applicative into <code>f [b]</code>, then re-glues the shape:</p>
+
+  $$ \mathsf{traverse}\,g \;=\; \mathsf{fmap}\,(\text{reassemble shape})\;\circ\; \underbrace{(\,g\,a_1 \mathbin{\langle*\rangle}\!\cdots\!\mathbin{\langle*\rangle} g\,a_n\,)}_{\text{a fixed finite }\langle*\rangle\text{-product}}. $$
+
+  <p>Now $(\star)$ follows by <strong>structural induction on the position list</strong> — <em>this is the separate proof
+  the House Rules insist on; parametricity does not hand it to you.</em></p>
+
+  <ul>
+    <li><strong>Base <code>n = 0</code>:</strong> <code>traverse g shape₀ = pure (reassemble shape₀)</code>, and
+      <code>φ (pure x) = pure x</code> (applicative-morphism law) — both legs equal
+      <code>pure (reassemble shape₀)</code>.</li>
+    <li><strong>Step:</strong> a product <code>g a₁ &lt;*&gt; rest</code>. Then
+      $$
+      \varphi(\,g\,a_1 \mathbin{\langle*\rangle} \mathrm{rest}\,)
+      \overset{\text{morphism}}{=} \varphi(g\,a_1) \mathbin{\langle*\rangle} \varphi(\mathrm{rest})
+      \overset{\text{IH}}{=} (\varphi\circ g)\,a_1 \mathbin{\langle*\rangle} \mathsf{traverse}'(\varphi\circ g),
+      $$
+      and <code>fmap (reassemble)</code> commutes through <code>φ</code> by ordinary naturality of <code>φ</code> in
+      <code>a</code>. ∎</li>
+  </ul>
+
+  <p>What powered it: only <strong>two</strong> facts about <code>f</code> — <code>φ</code> preserves <code>pure</code>
+  (base) and <code>&lt;*&gt;</code> (step). That is the <em>whole</em> content of "applicative morphism," and that is
+  exactly why $(\star)$ is quantified over those maps and no others. The container representation reduced <em>any</em>
+  lawful traversal to a finite <code>&lt;*&gt;</code>-fold, which is where the proof lives — hence the proof is general
+  over <strong>all</strong> lawful <code>t</code>, not just lists or <code>Maybe</code>.</p>
+
+  <h3>II.4 The three Traversable laws (the coherence of the middle row)</h3>
+
+  <ol>
+    <li><strong>Naturality (in <code>f</code>)</strong> — law $(\star)$ of II.2/II.3:
+      <code>φ . traverse g = traverse (φ . g)</code> for applicative morphisms <code>φ</code>.</li>
+    <li><strong>Identity</strong> — <code>traverse Identity = Identity</code> (traversing with the identity applicative
+      does nothing; pins down that <code>t</code> neither drops nor duplicates elements). This is the
+      <code>f = Identity</code> corner where the swap is the <em>identity</em>.</li>
+    <li><strong>Composition</strong> — <code>traverse (Compose . fmap g . h) = Compose . fmap (traverse g) . traverse h</code>,
+      i.e. traversal respects the <strong>composition of applicatives</strong> (<code>Data.Functor.Compose</code>). This
+      is the <em>associativity/Fubini</em> coherence: nesting two effects and swapping them in either order agrees.</li>
+  </ol>
+
+  <p>Laws 2–3 say "<code>traverse</code> is a monoidal-functor homomorphism from the applicative <code>f</code> into the
+  endofunctor category." Together with II.3's representation theorem they force <code>t</code>'s element-order to be a
+  genuine invariant.</p>
+
+  <h3>II.5 Why this is the <em>applicative</em>-distributive shape, NOT a monad-over-monad law</h3>
+
+  <p>The layer-swap <code>t (f a) → f (t a)</code> is morally a <strong>distributive law</strong> of <code>t</code> over
+  <code>f</code>. But there is a precise hierarchy, and conflating the levels is the classic error:</p>
+
+  <table>
+    <thead>
+      <tr><th>Shape</th><th>Data</th><th>Coherence required</th><th>Example</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Functor–functor distributive law</strong></td>
+        <td><code>λ : t∘f ⇒ f∘t</code> (a nat. transf. in <code>a</code>)</td>
+        <td>none beyond naturality</td>
+        <td>any <code>sequenceA</code> instance, as in II.1</td>
+      </tr>
+      <tr>
+        <td><strong>Applicative-distributive (traversal)</strong></td>
+        <td><code>λ</code> natural in <code>a</code>, <strong>+</strong> law $(\star)$ in <code>f</code>,
+          <strong>+</strong> <code>t</code>-identity &amp; <code>t</code>-composition laws</td>
+        <td>lax-monoidal coherence on the <code>f</code> side; container shape on the <code>t</code> side</td>
+        <td>the <em>actual</em> <code>Traversable</code> class</td>
+      </tr>
+      <tr>
+        <td><strong>Beck monad-over-monad distributive law</strong></td>
+        <td><code>λ : T∘S ⇒ S∘T</code> with <strong>four</strong> pentagon/unit axioms relating <em>both</em>
+          <code>μ,η</code> of <code>T</code> and <code>S</code></td>
+        <td>full monad coherence on <strong>both</strong> sides</td>
+        <td>composing monads into a monad (<code>StateT</code>, etc.)</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <p><code>Traversable</code> sits in the <strong>middle row</strong>. It demands monoidal (<code>Applicative</code>)
+  structure on <code>f</code> but <strong>only functorial</strong> structure on <code>t</code> — <code>t</code> is
+  <em>not</em> required to be a monad, or even pointed. That asymmetry is exactly why traversal is weaker than a Beck
+  law: a Beck law <code>T∘S ⇒ S∘T</code> must intertwine <em>both</em> multiplications <code>μ_T, μ_S</code> and
+  <em>both</em> units; traversal intertwines only <code>f</code>'s lax monoid (<code>pure</code>,<code>&lt;*&gt;</code>)
+  against <code>t</code>'s <em>shape</em>, with no <code>t</code>-multiplication in sight. Consequences:</p>
+
+  <ul>
+    <li><strong>You cannot in general get a monad from <code>traverse</code>.</strong> <code>sequenceA</code> for two
+      <em>monads</em> <code>t, f</code> is not a Beck law and does not equip <code>f ∘ t</code> with a lawful
+      <code>join</code> honouring both. <code>[Maybe a] → Maybe [a]</code> does <strong>not</strong> make
+      <code>Maybe ∘ []</code> a monad.</li>
+    <li><strong>What you <em>do</em> get</strong> is that <code>f ∘ t</code> is again <code>Applicative</code> whenever
+      <code>f</code> is and <code>t</code> is traversable+applicative — the lax-monoidal layer composes. That is the
+      honest, weaker closure property.</li>
+  </ul>
+
+  <p>Why <code>Applicative</code> and not <code>Monad</code> is the <em>exact</em> strength: traversal must visit each
+  position <strong>exactly once, in a fixed order, recombining independent results</strong> — precisely lax-monoidal
+  power, and no more. Bind power would let a later effect <em>choose whether to run</em> an earlier one, peeking at
+  shape, which would break $(\star)$ (a monad morphism is strictly stronger than an applicative morphism). This is why
+  <code>sequenceA :: [f a] -&gt; f [a]</code> works for <em>accumulating</em> applicatives like
+  <code>Validation e</code> (your 0008 bridge: gather <strong>all</strong> errors) and not only for short-circuiting
+  monads. Fubini needs the two integrals to be <em>independent</em>; it does not need one to abort the other.</p>
+
+  <h3>II.6 The sharpest correct statement: arrow vs. iso</h3>
+
+  <div class="callout law">
+    <span class="label">Arrow always; iso only when the effect can't deform the shape</span>
+    <p><code>sequenceA</code> is <strong>always</strong> a natural transformation <code>t∘f ⇒ f∘t</code> (natural in
+      <code>a</code>, and natural in <code>f</code> over applicative morphisms). It is a <strong>natural iso</strong>
+      iff the effect does not deform the shape — equivalently iff swapping back recovers the original <code>t</code>-shape.
+      <strong>Annihilating / branching applicatives (<code>Maybe</code>, <code>[]</code>, <code>Either e</code>,
+      <code>Const m</code>) obstruct the iso by collapsing or multiplying shape.</strong></p>
+  </div>
+
+  <p><strong>Where it <em>is</em> an iso</strong> — the precise boundary:</p>
+
+  <ul>
+    <li><code>f = Identity</code>: <code>sequenceA : t (Identity a) ≅ Identity (t a)</code>, trivially (Traversable law 2).</li>
+    <li><code>t = Identity</code>: trivially.</li>
+    <li><code>t</code> a <strong>representable / <code>Distributive</code> functor</strong> with a <em>fixed</em> position
+      set — <code>t a ≅ (r -&gt; a)</code> for some fixed <code>r</code> (e.g. <code>data Pair a = Pair a a</code>, any
+      <code>Vec n</code>, the Reader <code>(e -&gt;)</code>). Then the dual
+      <code>distribute :: f (t a) -&gt; t (f a)</code> exists and inverts <code>sequenceA</code>, because the shape
+      <code>r</code> is known <em>in advance</em> and never depends on the effect. <code>Distributive</code> functors
+      are <strong>exactly</strong> the representable ones — this is the sharp criterion. (Backfill note: representable
+      functors were the §2.4/§7.2 skip flagged in NOTES; this is where they pay off.)</li>
+  </ul>
+
+  <p><strong>Where it is only <code>⇒</code></strong> — the obstruction, made of values:</p>
+
+<pre><code>[<span class="tok-t">Just</span> 1, <span class="tok-t">Nothing</span>, <span class="tok-t">Just</span> 3]  --sequenceA--&gt;  <span class="tok-t">Nothing</span>       <span class="tok-c">-- f = Maybe, t = []</span></code></pre>
+
+  <p><code>sequenceA</code> collapses the list the instant one <code>Nothing</code> appears.
+  <code>sequenceA [Just 1, Nothing] = Nothing = sequenceA [Nothing]</code>: <strong>two distinct inputs, one output ⇒
+  not injective ⇒ no left inverse ⇒ not iso.</strong> The output <code>Nothing :: Maybe [a]</code> has <em>thrown away
+  the length</em> — there is no <code>distribute :: Maybe [a] -&gt; [Maybe a]</code> that can decide <em>how many</em>
+  slots to emit, because the cardinality lived inside the discarded list. The list functor is <strong>not
+  representable</strong> (no fixed position set), so no inverse exists. For <code>f = []</code> the dual failure is
+  multiplication: <code>sequence [[1,2],[3]] = [[1,3],[2,3]]</code> — the Cartesian product, 2 inner lists become a
+  4-tuple of pairs — again no left inverse. <strong>The arrow is one-way precisely because non-representable shapes lose
+  (or multiply) cardinality information under a failing/branching effect.</strong></p>
+
+  <h3>II.7 The honest element-chases (the discharges)</h3>
+
+  <p><strong>Chase A — Naturality #1 commutes</strong> (<code>t = []</code>, <code>f = Maybe</code>, <code>h = (+1)</code>,
+  on <code>xs = [Just 1, Just 2]</code>):</p>
+
+  <p>Down-then-right (<code>seq ∘ fmap_[](fmap_Maybe h)</code>):</p>
+<pre><code>[<span class="tok-t">Just</span> 1, <span class="tok-t">Just</span> 2] --fmap(fmap(+1))--&gt; [<span class="tok-t">Just</span> 2, <span class="tok-t">Just</span> 3] --sequenceA--&gt; <span class="tok-t">Just</span> [2,3]</code></pre>
+  <p>Right-then-down (<code>fmap_Maybe(fmap_[] h) ∘ seq</code>):</p>
+<pre><code>[<span class="tok-t">Just</span> 1, <span class="tok-t">Just</span> 2] --sequenceA--&gt; <span class="tok-t">Just</span> [1,2] --fmap(fmap(+1))--&gt; <span class="tok-t">Just</span> [2,3]</code></pre>
+  <p>Both <code>Just [2,3]</code>. Square commutes. ✓ The chase used <em>only</em> functor/applicative laws plus the
+  <code>foldr</code> definition of
+  <code>sequenceA = foldr (\x acc -&gt; (:) &lt;$&gt; x &lt;*&gt; acc) (pure [])</code> — <strong>no Traversable
+  law</strong> — confirming this square is free, while the <em>identity</em> law
+  <code>sequenceA . map Identity = id</code> needs induction on the list.</p>
+
+  <p><strong>Chase B — Naturality #2 for an applicative morphism</strong> (<code>φ = maybeToList :: Maybe ⇒ []</code>,
+  by induction on the list). <code>maybeToList (pure x) = [x] = pure x</code> ✓ and
+  <code>maybeToList (u &lt;*&gt; v) = maybeToList u &lt;*&gt; maybeToList v</code> ✓ (both empty unless both
+  <code>Just</code>), so it <em>is</em> an applicative morphism. Then:</p>
+  <ul>
+    <li><code>[]</code>: <code>φ (sequenceA []) = φ (pure []) = [[]]</code>… more carefully <code>φ (Just []) = [[]]</code>?
+      No: <code>φ (pure [])</code> with <code>pure = Just</code>, so <code>φ (Just []) = [ [] ] = pure []</code> in
+      <code>[]</code>. And <code>sequenceA (fmap φ []) = sequenceA [] = pure [] = [[]]</code>. Equal. ✓</li>
+    <li><code>x:xs</code>: <code>φ ((:) &lt;$&gt; x &lt;*&gt; sequenceA xs) = (:) &lt;$&gt; φ x &lt;*&gt; φ (sequenceA xs)
+      = (:) &lt;$&gt; φ x &lt;*&gt; sequenceA (fmap φ xs)</code> [IH]
+      <code>= sequenceA (φ x : fmap φ xs) = sequenceA (fmap φ (x:xs))</code>. ✓</li>
+  </ul>
+  <p>The two facts used — <code>φ pure = pure</code>, <code>φ (a &lt;*&gt; b) = φ a &lt;*&gt; φ b</code> — are
+  <em>exactly</em> the applicative-morphism laws; drop either and the chase breaks.</p>
+
+  <p><strong>Chase C — a value-level witness that $(\star)$ FAILS for a non-morphism.</strong> (The House-rule
+  sharpening: the <em>prose</em> claim "$(\star)$ fails for non-morphisms" is true, but a careless witness can pass
+  coincidentally. <code>bad = const []</code> is such a coincidental pass — both <code>bad (traverse (Just) xs)</code>
+  and <code>traverse (const []) xs</code> give <code>[]</code> for nonempty <code>xs</code>, so it proves nothing.) A
+  <strong>genuine</strong> witness needs a <code>φ</code> that <strong>fails <code>pure</code>-preservation</strong> on a
+  shape where <code>pure</code> actually appears. Take</p>
+
+<pre><code>dup <span class="tok-o">::</span> <span class="tok-t">Maybe</span> a <span class="tok-o">-&gt;</span> [a]
+dup <span class="tok-t">Nothing</span>  <span class="tok-o">=</span> []
+dup (<span class="tok-t">Just</span> x) <span class="tok-o">=</span> [x, x]      <span class="tok-c">-- duplicates; fails pure-preservation</span></code></pre>
+
+  <p><code>dup</code> is <strong>not</strong> an applicative morphism because it <strong>fails the <code>pure</code>
+  law</strong>: <code>dup (pure x) = dup (Just x) = [x,x] ≠ [x] = pure x</code>. (It also fails the
+  <code>&lt;*&gt;</code> law — e.g. <code>dup (Just f &lt;*&gt; Just x) = [f x, f x]</code> has length 2 while
+  <code>dup (Just f) &lt;*&gt; dup (Just x) = [f,f] &lt;*&gt; [x,x]</code> has length 4 in the list applicative — but we
+  do <strong>not</strong> need that; failing <code>pure</code> alone disqualifies it.) Now traverse the <em>empty</em>
+  container, where <code>pure</code> is the only thing that runs and the <code>pure</code>-failure is therefore isolated
+  cleanly: with <code>g = Just</code>,</p>
+<pre><code>dup (traverse g [])          = dup (<span class="tok-t">Just</span> []) = [[], []]      <span class="tok-c">-- length 2, = dup (pure [])</span>
+traverse (dup . g) []        = traverse (\_ -&gt; [..]) []
+                             = pure []  in the [] applicative = [[]]  <span class="tok-c">-- length 1</span></code></pre>
+  <p><code>[[], []] ≠ [[]]</code>. So $(\star)$ is genuinely violated, and the empty-container witness is
+  <strong>sharp</strong> precisely because it isolates the <code>pure</code>-failure (no <code>&lt;*&gt;</code> ever
+  fires on the empty container). ∎ (Chase C is exactly why the <em>constraint</em> to morphisms in II.2 is load-bearing
+  and not decorative.)</p>
+
+  <p><strong>Chase D — accumulate in lockstep</strong> (<code>t = []</code>, <code>f = Writer (Sum Int)</code>, the
+  Fubini reading). <code>tick x = writer (x, Sum 1)</code>; <code>α = fst . runWriter</code> forgets the log and
+  <em>is</em> an applicative morphism into <code>Identity</code>-strength (<code>α (pure x) = x</code>,
+  <code>α (u &lt;*&gt; v) = α u (α v)</code>). Because <code>α</code> collapses the effect to <code>Identity</code>-strength,
+  traversing with <code>α . tick :: Int -&gt; Int</code> is just the <em>plain map</em> <code>map (α . tick)</code>; that
+  is the honest, well-typed statement of the square. So <code>α (traverse tick [10,20]) = fst ([10,20], Sum 2) = [10,20]</code>
+  and the matching side is <code>map (α . tick) [10,20] = [10,20]</code>. Equal — the count was accumulated <em>in
+  lockstep with</em> the rebuild, exactly what naturality-in-<code>f</code> certifies, exactly what Fubini certifies
+  when you push a measure through. (If you prefer to keep both sides inside an applicative, wrap the map:
+  <code>α (traverse tick xs) = runIdentity (traverse (Identity . α . tick) xs)</code>.) Swap <code>f</code> to
+  <code>Maybe</code> with <code>tick' x = if x &gt; 15 then Nothing else Just x</code>: now
+  <code>traverse tick' [10,20] = Nothing</code>, the length is gone — the square still commutes, but now it witnesses
+  the <em>failure</em> of invertibility, not its success. Same square, opposite lesson.</p>
+
+  <h2>(iii) The complete Haskell module</h2>
+
+  <p>The consolidated module below is <strong>type-correct by reasoning</strong> (this Windows box has no Haskell
+  toolchain — see NOTES.md; the run path is play.haskell.org). It contains: a hand-rolled <code>Tree</code>
+  <code>Traversable</code> so every law is in view; the list instance spelled out for the chases; both naturalities as
+  QuickCheck properties; the <em>corrected</em> non-morphism witness (<code>dup</code>, Chase C) that genuinely fails
+  $(\star)$ by failing <code>pure</code>-preservation; the identity/composition laws; the <code>Const</code>/<code>Foldable</code>-shadow
+  collapse; the <code>Identity</code> iso corner and the <code>Maybe</code> non-injectivity obstruction; and a
+  <code>lawless</code> inhabitant (<code>badTraverse = … . reverse</code>) that typechecks and satisfies Naturality #1
+  yet <strong>breaks</strong> the identity law — witnessed by a concrete non-palindrome unit check, the parametricity
+  boundary made executable.</p>
+
+  <div class="task">
+    <span class="label">Do it · 20 minutes · run all the laws &amp; obstructions as QuickCheck props</span>
+    <p>Paste the whole module into <a href="https://play.haskell.org/">play.haskell.org</a> and Run. (Reasoning-verified,
+      not yet compiler-checked.) Watch the two naturalities pass, the identity/composition laws pass, the
+      <code>dup</code> non-morphism witness report <code>True</code> (the law genuinely fails), the <code>Identity</code>
+      iso corner pass, the <code>Maybe</code> obstruction report non-injectivity, and the lawless
+      <code>badTraverse</code> break the identity law on a non-palindrome.</p>
+<pre><code><span class="tok-o">{-# LANGUAGE GADTs #-}</span>
+<span class="tok-o">{-# LANGUAGE DeriveFunctor #-}</span>
+<span class="tok-o">{-# LANGUAGE DeriveFoldable #-}</span>
+
+<span class="tok-c">-- | sequenceA / traverse as the categorical Fubini: a layer-swap natural</span>
+<span class="tok-c">--   transformation  t . f  ==&gt;  f . t,  carrying TWO distinct naturalities</span>
+<span class="tok-c">--   (payload via `forall a`, effect via applicative morphisms).</span>
+<span class="tok-c">--</span>
+<span class="tok-c">--   NO COMPILER ON THIS BOX (Windows; see NOTES.md). Type-correct by</span>
+<span class="tok-c">--   reasoning; paste into play.haskell.org to run the QuickCheck props.</span>
+<span class="tok-k">module</span> <span class="tok-t">Fubini</span> <span class="tok-k">where</span>
+
+<span class="tok-k">import</span> <span class="tok-t">Data.Functor.Identity</span> (<span class="tok-t">Identity</span>(<span class="tok-o">..</span>))
+<span class="tok-k">import</span> <span class="tok-t">Data.Functor.Const</span>    (<span class="tok-t">Const</span>(<span class="tok-o">..</span>))
+<span class="tok-k">import</span> <span class="tok-t">Data.Functor.Compose</span>  (<span class="tok-t">Compose</span>(<span class="tok-o">..</span>))
+<span class="tok-k">import</span> <span class="tok-t">Data.Monoid</span>           (<span class="tok-t">Sum</span>(<span class="tok-o">..</span>))
+<span class="tok-k">import</span> <span class="tok-t">Data.Set</span>              (<span class="tok-t">Set</span>)
+<span class="tok-k">import</span> <span class="tok-k">qualified</span> <span class="tok-t">Data.Set</span> <span class="tok-k">as</span> <span class="tok-t">Set</span>
+<span class="tok-k">import</span> <span class="tok-t">Control.Monad.Writer</span>  (<span class="tok-t">Writer</span>, writer, runWriter)
+<span class="tok-k">import</span> <span class="tok-t">Test.QuickCheck</span>
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+<span class="tok-c">-- 0. The room's arrow, both forms; each definable from the other.</span>
+<span class="tok-c">--    sequenceA :: (Traversable t, Applicative f) =&gt; t (f a) -&gt; f (t a)</span>
+<span class="tok-c">--    traverse  :: (Traversable t, Applicative f) =&gt; (a -&gt; f b) -&gt; t a -&gt; f (t b)</span>
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+seqA <span class="tok-o">::</span> (<span class="tok-t">Traversable</span> t, <span class="tok-t">Applicative</span> f) <span class="tok-o">=&gt;</span> t (f a) <span class="tok-o">-&gt;</span> f (t a)
+seqA <span class="tok-o">=</span> traverse id
+
+trav <span class="tok-o">::</span> (<span class="tok-t">Traversable</span> t, <span class="tok-t">Applicative</span> f) <span class="tok-o">=&gt;</span> (a <span class="tok-o">-&gt;</span> f b) <span class="tok-o">-&gt;</span> t a <span class="tok-o">-&gt;</span> f (t b)
+trav g <span class="tok-o">=</span> seqA <span class="tok-o">.</span> fmap g
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+<span class="tok-c">-- 1. A hand-rolled Traversable so every law is IN VIEW (no GHC magic).</span>
+<span class="tok-c">--    Tree is a covariant endofunctor Hask -&gt; Hask. The spine (shape) is</span>
+<span class="tok-c">--    fixed BEFORE payload effects run -- that is exactly why the forward</span>
+<span class="tok-c">--    swap is total and the backward swap is not (shape can't be read out</span>
+<span class="tok-c">--    of f). We derive Functor+Foldable but write traverse by hand.</span>
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+<span class="tok-k">data</span> <span class="tok-t">Tree</span> a <span class="tok-o">=</span> <span class="tok-t">Leaf</span> a <span class="tok-o">|</span> <span class="tok-t">Branch</span> (<span class="tok-t">Tree</span> a) (<span class="tok-t">Tree</span> a)
+  <span class="tok-k">deriving</span> (<span class="tok-t">Show</span>, <span class="tok-t">Eq</span>, <span class="tok-t">Functor</span>, <span class="tok-t">Foldable</span>)
+
+traverseTree <span class="tok-o">::</span> <span class="tok-t">Applicative</span> f <span class="tok-o">=&gt;</span> (a <span class="tok-o">-&gt;</span> f b) <span class="tok-o">-&gt;</span> <span class="tok-t">Tree</span> a <span class="tok-o">-&gt;</span> f (<span class="tok-t">Tree</span> b)
+traverseTree k (<span class="tok-t">Leaf</span> a)     <span class="tok-o">=</span> <span class="tok-t">Leaf</span> <span class="tok-o">&lt;$&gt;</span> k a
+traverseTree k (<span class="tok-t">Branch</span> l r) <span class="tok-o">=</span> <span class="tok-t">Branch</span> <span class="tok-o">&lt;$&gt;</span> traverseTree k l <span class="tok-o">&lt;*&gt;</span> traverseTree k r
+
+sequenceTree <span class="tok-o">::</span> <span class="tok-t">Applicative</span> f <span class="tok-o">=&gt;</span> <span class="tok-t">Tree</span> (f a) <span class="tok-o">-&gt;</span> f (<span class="tok-t">Tree</span> a)
+sequenceTree <span class="tok-o">=</span> traverseTree id      <span class="tok-c">-- the nat transf  t.f ==&gt; f.t</span>
+
+<span class="tok-k">instance</span> <span class="tok-t">Arbitrary</span> a <span class="tok-o">=&gt;</span> <span class="tok-t">Arbitrary</span> (<span class="tok-t">Tree</span> a) <span class="tok-k">where</span>
+  arbitrary <span class="tok-o">=</span> sized go
+    <span class="tok-k">where</span> go 0 <span class="tok-o">=</span> <span class="tok-t">Leaf</span> <span class="tok-o">&lt;$&gt;</span> arbitrary
+          go n <span class="tok-o">=</span> oneof [ <span class="tok-t">Leaf</span> <span class="tok-o">&lt;$&gt;</span> arbitrary
+                       , <span class="tok-t">Branch</span> <span class="tok-o">&lt;$&gt;</span> go (n `div` 2) <span class="tok-o">&lt;*&gt;</span> go (n `div` 2) ]
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+<span class="tok-c">-- 2. The list instance, spelled out, for the element-chases.</span>
+<span class="tok-c">--    sequenceL = foldr (\x acc -&gt; (:) &lt;$&gt; x &lt;*&gt; acc) (pure []).</span>
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+sequenceL <span class="tok-o">::</span> <span class="tok-t">Applicative</span> f <span class="tok-o">=&gt;</span> [f a] <span class="tok-o">-&gt;</span> f [a]
+sequenceL <span class="tok-o">=</span> foldr (\x acc <span class="tok-o">-&gt;</span> (:) <span class="tok-o">&lt;$&gt;</span> x <span class="tok-o">&lt;*&gt;</span> acc) (pure [])
+
+traverseL <span class="tok-o">::</span> <span class="tok-t">Applicative</span> f <span class="tok-o">=&gt;</span> (a <span class="tok-o">-&gt;</span> f b) <span class="tok-o">-&gt;</span> [a] <span class="tok-o">-&gt;</span> f [b]
+traverseL k <span class="tok-o">=</span> sequenceL <span class="tok-o">.</span> map k
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+<span class="tok-c">-- 3. Applicative morphisms (preserve pure and &lt;*&gt;) -- the arrows over</span>
+<span class="tok-c">--    which Naturality #2 is quantified.</span>
+<span class="tok-c">--</span>
+<span class="tok-c">--    maybeToList :: Maybe ~&gt; []  IS an applicative morphism:</span>
+<span class="tok-c">--      maybeToList (pure x)  = [x]                       = pure x</span>
+<span class="tok-c">--      maybeToList (u &lt;*&gt; v) = maybeToList u &lt;*&gt; maybeToList v</span>
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+maybeToList <span class="tok-o">::</span> <span class="tok-t">Maybe</span> a <span class="tok-o">-&gt;</span> [a]
+maybeToList <span class="tok-t">Nothing</span>  <span class="tok-o">=</span> []
+maybeToList (<span class="tok-t">Just</span> a) <span class="tok-o">=</span> [a]
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+<span class="tok-c">-- LAWS AS QUICKCHECK PROPERTIES</span>
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+<span class="tok-c">-- NATURALITY #1 (payload), FREE from `forall a`:</span>
+<span class="tok-c">--   fmap (fmap h) . sequenceA  ==  sequenceA . fmap (fmap h)</span>
+prop_naturality_payload <span class="tok-o">::</span> <span class="tok-t">Tree</span> (<span class="tok-t">Maybe</span> <span class="tok-t">Int</span>) <span class="tok-o">-&gt;</span> <span class="tok-t">Fun</span> <span class="tok-t">Int</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_naturality_payload t (<span class="tok-t">Fun</span> _ h) <span class="tok-o">=</span>
+      fmap (fmap h) (sequenceTree t)            <span class="tok-c">-- right-then-down</span>
+  <span class="tok-o">==</span>  sequenceTree (fmap (fmap h) t)            <span class="tok-c">-- down-then-right</span>
+
+<span class="tok-c">-- NATURALITY #2 (effect), over the applicative morphism maybeToList:</span>
+<span class="tok-c">--   phi . sequenceA  ==  sequenceA . fmap phi</span>
+prop_naturality_effect <span class="tok-o">::</span> <span class="tok-t">Tree</span> (<span class="tok-t">Maybe</span> <span class="tok-t">Int</span>) <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_naturality_effect t <span class="tok-o">=</span>
+      maybeToList (sequenceTree t)
+  <span class="tok-o">==</span>  sequenceTree (fmap maybeToList t)
+
+<span class="tok-c">-- TRAVERSABLE LAW 2 (IDENTITY) -- NOT free; spine induction:</span>
+<span class="tok-c">--   traverse Identity = Identity</span>
+prop_identity_law <span class="tok-o">::</span> <span class="tok-t">Tree</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_identity_law t <span class="tok-o">=</span> runIdentity (traverseTree <span class="tok-t">Identity</span> t) <span class="tok-o">==</span> t
+
+<span class="tok-c">-- TRAVERSABLE LAW 3 (COMPOSITION) against applicative Compose -- NOT free:</span>
+<span class="tok-c">--   traverse (Compose . fmap g . k) = Compose . fmap (traverse g) . traverse k</span>
+prop_composition_law <span class="tok-o">::</span> <span class="tok-t">Tree</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_composition_law t <span class="tok-o">=</span>
+      getCompose (traverseTree (<span class="tok-t">Compose</span> <span class="tok-o">.</span> fmap g <span class="tok-o">.</span> k) t)
+  <span class="tok-o">==</span>  getCompose (<span class="tok-t">Compose</span> (fmap (traverseTree g) (traverseTree k t)))
+  <span class="tok-k">where</span> k x <span class="tok-o">=</span> <span class="tok-k">if</span> even x <span class="tok-k">then</span> <span class="tok-t">Just</span> x <span class="tok-k">else</span> <span class="tok-t">Nothing</span> <span class="tok-o">::</span> <span class="tok-t">Maybe</span> <span class="tok-t">Int</span>
+        g x <span class="tok-o">=</span> [x, x <span class="tok-o">+</span> 1] <span class="tok-o">::</span> [<span class="tok-t">Int</span>]
+
+<span class="tok-c">-- traverse = sequenceA . fmap k  (the factoring used throughout)</span>
+prop_traverse_via_sequence <span class="tok-o">::</span> <span class="tok-t">Tree</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_traverse_via_sequence t <span class="tok-o">=</span>
+      traverseTree k t <span class="tok-o">==</span> sequenceTree (fmap k t)
+  <span class="tok-k">where</span> k x <span class="tok-o">=</span> <span class="tok-k">if</span> even x <span class="tok-k">then</span> <span class="tok-t">Just</span> x <span class="tok-k">else</span> <span class="tok-t">Nothing</span> <span class="tok-o">::</span> <span class="tok-t">Maybe</span> <span class="tok-t">Int</span>
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+<span class="tok-c">-- 4. CORRECTED counterexample to Naturality #2 for a NON-morphism.</span>
+<span class="tok-c">--    `dup` FAILS pure-preservation (dup (pure x) = [x,x] /= [x] = pure x),</span>
+<span class="tok-c">--    so it is NOT an applicative morphism. (Failing pure alone disqualifies</span>
+<span class="tok-c">--    it; we make NO claim that it preserves &lt;*&gt; -- it does not.) The witness</span>
+<span class="tok-c">--    uses the EMPTY container, where `pure` is the only thing that runs, so</span>
+<span class="tok-c">--    the pure-failure is isolated -- avoiding the coincidental pass of</span>
+<span class="tok-c">--    `const []`.</span>
+<span class="tok-c">--      dup (traverse Just [])   = dup (Just [])  = [[], []]   (length 2)</span>
+<span class="tok-c">--      traverse (dup . Just) [] = pure []         = [[]]       (length 1)</span>
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+dup <span class="tok-o">::</span> <span class="tok-t">Maybe</span> a <span class="tok-o">-&gt;</span> [a]
+dup <span class="tok-t">Nothing</span>  <span class="tok-o">=</span> []
+dup (<span class="tok-t">Just</span> x) <span class="tok-o">=</span> [x, x]
+
+starFailsForDup <span class="tok-o">::</span> <span class="tok-t">Bool</span>
+starFailsForDup <span class="tok-o">=</span>
+      dup (traverseL <span class="tok-t">Just</span> ([] <span class="tok-o">::</span> [<span class="tok-t">Int</span>]))      <span class="tok-c">-- LHS = dup (Just []) = [[], []]</span>
+  <span class="tok-o">/=</span>  traverseL (dup <span class="tok-o">.</span> <span class="tok-t">Just</span>) ([] <span class="tok-o">::</span> [<span class="tok-t">Int</span>])    <span class="tok-c">-- RHS = pure []       = [[]]</span>
+  <span class="tok-c">-- [[], []]  /=  [[]]   ==&gt;  True  (the law genuinely fails, via pure)</span>
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+<span class="tok-c">-- 5. The Foldable shadow: f = Const m collapses traverse to foldMap.</span>
+<span class="tok-c">--    Const m is Applicative iff m is a Monoid.</span>
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+sumViaTraverse <span class="tok-o">::</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Int</span>
+sumViaTraverse <span class="tok-o">=</span> getSum <span class="tok-o">.</span> getConst <span class="tok-o">.</span> traverseL (<span class="tok-t">Const</span> <span class="tok-o">.</span> <span class="tok-t">Sum</span>)
+<span class="tok-c">-- sumViaTraverse [1,2,3,4] == 10</span>
+
+<span class="tok-c">-- Fubini-via-Const on the Tree: layer-swap is total-preserving because</span>
+<span class="tok-c">-- Sum is a commutative monoid (the Fubini hypothesis in costume).</span>
+prop_fubini_const <span class="tok-o">::</span> <span class="tok-t">Tree</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_fubini_const t <span class="tok-o">=</span>
+      getSum (getConst (traverseTree (<span class="tok-t">Const</span> <span class="tok-o">.</span> <span class="tok-t">Sum</span>) t))
+  <span class="tok-o">==</span>  sum t
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+<span class="tok-c">-- 6. ISO corner (f = Identity) vs OBSTRUCTION (f = Maybe annihilates).</span>
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+isoIdentity <span class="tok-o">::</span> [<span class="tok-t">Int</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+isoIdentity xs <span class="tok-o">=</span> runIdentity (sequenceL (map <span class="tok-t">Identity</span> xs)) <span class="tok-o">==</span> xs   <span class="tok-c">-- iso</span>
+
+notInjective <span class="tok-o">::</span> <span class="tok-t">Bool</span>
+notInjective <span class="tok-o">=</span>
+  sequenceL [<span class="tok-t">Just</span> (1 <span class="tok-o">::</span> <span class="tok-t">Int</span>), <span class="tok-t">Nothing</span>] <span class="tok-o">==</span> sequenceL [<span class="tok-t">Nothing</span>]      <span class="tok-c">-- both Nothing</span>
+  <span class="tok-c">-- two distinct inputs, one output  ==&gt;  no left inverse  ==&gt;  NOT iso</span>
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+<span class="tok-c">-- 7. PARAMETRICITY BOUNDARY: a lawless inhabitant of the traverse type.</span>
+<span class="tok-c">--    Typechecks, satisfies Naturality #1, but BREAKS the identity law.</span>
+<span class="tok-c">--    Witnessed by a concrete NON-PALINDROME (no vacuous escape hatch).</span>
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+badTraverse <span class="tok-o">::</span> <span class="tok-t">Applicative</span> f <span class="tok-o">=&gt;</span> (a <span class="tok-o">-&gt;</span> f b) <span class="tok-o">-&gt;</span> [a] <span class="tok-o">-&gt;</span> f [b]
+badTraverse k <span class="tok-o">=</span> sequenceL <span class="tok-o">.</span> map k <span class="tok-o">.</span> reverse    <span class="tok-c">-- visits in reversed order</span>
+
+<span class="tok-c">-- Concrete witness: [1,2] is not a palindrome, so badTraverse Identity</span>
+<span class="tok-c">-- reverses it and traverse Identity = Identity genuinely FAILS.</span>
+prop_bad_breaks_identity <span class="tok-o">::</span> <span class="tok-t">Bool</span>
+prop_bad_breaks_identity <span class="tok-o">=</span>
+      runIdentity (badTraverse <span class="tok-t">Identity</span> [1, 2 <span class="tok-o">::</span> <span class="tok-t">Int</span>]) <span class="tok-o">==</span> [2, 1]   <span class="tok-c">-- reversed</span>
+  <span class="tok-o">&amp;&amp;</span>  runIdentity (badTraverse <span class="tok-t">Identity</span> [1, 2 <span class="tok-o">::</span> <span class="tok-t">Int</span>]) <span class="tok-o">/=</span> [1, 2]   <span class="tok-c">-- != identity</span>
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+<span class="tok-c">-- 8. Chase D: accumulate in lockstep (t=[], f=Writer (Sum Int)).</span>
+<span class="tok-c">--    alpha = fst . runWriter forgets the log; it is an applicative</span>
+<span class="tok-c">--    morphism INTO Identity-strength, so traversing with (alpha . tick)</span>
+<span class="tok-c">--    -- which lands in plain Int, not an effect -- is just `map`. That is</span>
+<span class="tok-c">--    the honest, well-typed form of the square (alpha . tick :: Int -&gt; Int</span>
+<span class="tok-c">--    cannot be the argument of traverse, which needs a -&gt; f b).</span>
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+tick <span class="tok-o">::</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Writer</span> (<span class="tok-t">Sum</span> <span class="tok-t">Int</span>) <span class="tok-t">Int</span>
+tick x <span class="tok-o">=</span> writer (x, <span class="tok-t">Sum</span> 1)
+
+alpha <span class="tok-o">::</span> <span class="tok-t">Writer</span> (<span class="tok-t">Sum</span> <span class="tok-t">Int</span>) a <span class="tok-o">-&gt;</span> a
+alpha <span class="tok-o">=</span> fst <span class="tok-o">.</span> runWriter
+
+prop_writer_fubini <span class="tok-o">::</span> <span class="tok-t">Bool</span>
+prop_writer_fubini <span class="tok-o">=</span>
+      alpha (traverseL tick [10, 20])     <span class="tok-c">-- = fst ([10,20], Sum 2) = [10,20]</span>
+  <span class="tok-o">==</span>  map (alpha <span class="tok-o">.</span> tick) [10, 20]         <span class="tok-c">-- = [10,20]  (alpha collapses to Identity-strength)</span>
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+<span class="tok-c">-- 9. CASE STUDY: validate-then-batch = batch-then-validate.</span>
+<span class="tok-c">--    Validation [Err] accumulates ALL errors (middle row of II.5).</span>
+<span class="tok-c">--    Naturality #2 holds across `summarize` IFF codeOf is a monoid hom.</span>
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+<span class="tok-k">data</span> <span class="tok-t">Err</span>     <span class="tok-o">=</span> <span class="tok-t">Err</span> { errCode <span class="tok-o">::</span> <span class="tok-t">ErrCode</span>, errMsg <span class="tok-o">::</span> <span class="tok-t">String</span> } <span class="tok-k">deriving</span> (<span class="tok-t">Eq</span>, <span class="tok-t">Show</span>)
+<span class="tok-k">type</span> <span class="tok-t">ErrCode</span> <span class="tok-o">=</span> <span class="tok-t">String</span>
+<span class="tok-k">data</span> <span class="tok-t">RawItem</span> <span class="tok-o">=</span> <span class="tok-t">RawItem</span> <span class="tok-t">Int</span> <span class="tok-k">deriving</span> (<span class="tok-t">Eq</span>, <span class="tok-t">Show</span>)   <span class="tok-c">-- payload = #errors to emit</span>
+<span class="tok-k">data</span> <span class="tok-t">Item</span>    <span class="tok-o">=</span> <span class="tok-t">Item</span>      <span class="tok-k">deriving</span> (<span class="tok-t">Eq</span>, <span class="tok-t">Show</span>)
+
+<span class="tok-k">data</span> <span class="tok-t">Validation</span> e a <span class="tok-o">=</span> <span class="tok-t">Failure</span> e <span class="tok-o">|</span> <span class="tok-t">Success</span> a <span class="tok-k">deriving</span> (<span class="tok-t">Eq</span>, <span class="tok-t">Show</span>)
+
+<span class="tok-k">instance</span> <span class="tok-t">Functor</span> (<span class="tok-t">Validation</span> e) <span class="tok-k">where</span>
+  fmap _ (<span class="tok-t">Failure</span> e) <span class="tok-o">=</span> <span class="tok-t">Failure</span> e
+  fmap g (<span class="tok-t">Success</span> a) <span class="tok-o">=</span> <span class="tok-t">Success</span> (g a)
+
+<span class="tok-k">instance</span> <span class="tok-t">Monoid</span> e <span class="tok-o">=&gt;</span> <span class="tok-t">Applicative</span> (<span class="tok-t">Validation</span> e) <span class="tok-k">where</span>
+  pure <span class="tok-o">=</span> <span class="tok-t">Success</span>
+  <span class="tok-t">Failure</span> e1 <span class="tok-o">&lt;*&gt;</span> <span class="tok-t">Failure</span> e2 <span class="tok-o">=</span> <span class="tok-t">Failure</span> (e1 <span class="tok-o">&lt;&gt;</span> e2)   <span class="tok-c">-- ACCUMULATE</span>
+  <span class="tok-t">Failure</span> e1 <span class="tok-o">&lt;*&gt;</span> <span class="tok-t">Success</span> _  <span class="tok-o">=</span> <span class="tok-t">Failure</span> e1
+  <span class="tok-t">Success</span> _  <span class="tok-o">&lt;*&gt;</span> <span class="tok-t">Failure</span> e2 <span class="tok-o">=</span> <span class="tok-t">Failure</span> e2
+  <span class="tok-t">Success</span> g  <span class="tok-o">&lt;*&gt;</span> <span class="tok-t">Success</span> a  <span class="tok-o">=</span> <span class="tok-t">Success</span> (g a)
+
+validateItem <span class="tok-o">::</span> <span class="tok-t">RawItem</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Validation</span> [<span class="tok-t">Err</span>] <span class="tok-t">Item</span>
+validateItem (<span class="tok-t">RawItem</span> n)
+  <span class="tok-o">|</span> n <span class="tok-o">&lt;=</span> 0    <span class="tok-o">=</span> <span class="tok-t">Success</span> <span class="tok-t">Item</span>
+  <span class="tok-o">|</span> otherwise <span class="tok-o">=</span> <span class="tok-t">Failure</span> [ <span class="tok-t">Err</span> (<span class="tok-s">"E"</span> <span class="tok-o">++</span> show i) (<span class="tok-s">"err"</span> <span class="tok-o">++</span> show i) <span class="tok-o">|</span> i <span class="tok-o">&lt;-</span> [1..n] ]
+
+<span class="tok-c">-- Witnessed applicative morphism, carrying its monoid-hom audit artifact.</span>
+<span class="tok-k">newtype</span> <span class="tok-t">MonoidHom</span> m n <span class="tok-o">=</span> <span class="tok-t">UnsafeHom</span> { appHom <span class="tok-o">::</span> m <span class="tok-o">-&gt;</span> n }
+
+<span class="tok-k">data</span> <span class="tok-t">AppMorph</span> m n <span class="tok-k">where</span>
+  <span class="tok-t">HoistByHom</span> <span class="tok-o">::</span> (<span class="tok-t">Monoid</span> m, <span class="tok-t">Monoid</span> n) <span class="tok-o">=&gt;</span> <span class="tok-t">MonoidHom</span> m n <span class="tok-o">-&gt;</span> <span class="tok-t">AppMorph</span> m n
+
+hoistValidationErr <span class="tok-o">::</span> (m <span class="tok-o">-&gt;</span> n) <span class="tok-o">-&gt;</span> <span class="tok-t">Validation</span> m a <span class="tok-o">-&gt;</span> <span class="tok-t">Validation</span> n a
+hoistValidationErr h (<span class="tok-t">Failure</span> e) <span class="tok-o">=</span> <span class="tok-t">Failure</span> (h e)
+hoistValidationErr _ (<span class="tok-t">Success</span> a) <span class="tok-o">=</span> <span class="tok-t">Success</span> a
+
+runMorph <span class="tok-o">::</span> <span class="tok-t">AppMorph</span> m n <span class="tok-o">-&gt;</span> <span class="tok-t">Validation</span> m a <span class="tok-o">-&gt;</span> <span class="tok-t">Validation</span> n a
+runMorph (<span class="tok-t">HoistByHom</span> (<span class="tok-t">UnsafeHom</span> h)) <span class="tok-o">=</span> hoistValidationErr h
+
+<span class="tok-c">-- CORRECT codeOf: a monoid homomorphism [Err] -&gt; Set ErrCode.</span>
+codeOf <span class="tok-o">::</span> [<span class="tok-t">Err</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Set</span> <span class="tok-t">ErrCode</span>
+codeOf <span class="tok-o">=</span> <span class="tok-t">Set</span><span class="tok-o">.</span>fromList <span class="tok-o">.</span> map errCode
+
+summarizeM <span class="tok-o">::</span> <span class="tok-t">AppMorph</span> [<span class="tok-t">Err</span>] (<span class="tok-t">Set</span> <span class="tok-t">ErrCode</span>)
+summarizeM <span class="tok-o">=</span> <span class="tok-t">HoistByHom</span> (<span class="tok-t">UnsafeHom</span> codeOf)
+
+<span class="tok-c">-- The naturality-II square as a property (paths must agree).</span>
+prop_naturalityII <span class="tok-o">::</span> [<span class="tok-t">RawItem</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_naturalityII batch <span class="tok-o">=</span>
+      runMorph summarizeM (traverse validateItem batch)
+   <span class="tok-o">==</span> traverse (runMorph summarizeM <span class="tok-o">.</span> validateItem) batch
+
+<span class="tok-c">-- The CHEAP guard the bugged `take 1` codeOf would fail (no traversal):</span>
+prop_codeOf_is_hom <span class="tok-o">::</span> [<span class="tok-t">Err</span>] <span class="tok-o">-&gt;</span> [<span class="tok-t">Err</span>] <span class="tok-o">-&gt;</span> <span class="tok-t">Bool</span>
+prop_codeOf_is_hom xs ys <span class="tok-o">=</span>
+      codeOf (xs <span class="tok-o">&lt;&gt;</span> ys) <span class="tok-o">==</span> codeOf xs <span class="tok-o">&lt;&gt;</span> codeOf ys
+   <span class="tok-o">&amp;&amp;</span> codeOf [] <span class="tok-o">==</span> mempty
+
+<span class="tok-c">------------------------------------------------------------------------</span>
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  putStrLn <span class="tok-s">"Naturality #1 (payload, FREE from forall):"</span>
+  quickCheck prop_naturality_payload
+  putStrLn <span class="tok-s">"Naturality #2 (effect, over applicative morphism maybeToList):"</span>
+  quickCheck prop_naturality_effect
+  putStrLn <span class="tok-s">"Identity law (NOT free; spine induction):"</span>
+  quickCheck prop_identity_law
+  putStrLn <span class="tok-s">"Composition law (NOT free; against Compose):"</span>
+  quickCheck prop_composition_law
+  putStrLn <span class="tok-s">"traverse = sequenceA . fmap k:"</span>
+  quickCheck prop_traverse_via_sequence
+  putStrLn <span class="tok-s">"Fubini via Const (Sum): layer-swap total-preserving:"</span>
+  quickCheck prop_fubini_const
+  putStrLn <span class="tok-s">"Writer-Fubini in lockstep:"</span>           <span class="tok-o">&gt;&gt;</span> print prop_writer_fubini
+  putStrLn <span class="tok-s">"(*) FAILS for non-morphism dup:"</span>      <span class="tok-o">&gt;&gt;</span> print starFailsForDup
+  putStrLn <span class="tok-s">"sumViaTraverse [1,2,3,4] (= 10):"</span>     <span class="tok-o">&gt;&gt;</span> print (sumViaTraverse [1,2,3,4])
+  putStrLn <span class="tok-s">"Identity iso corner:"</span>                 <span class="tok-o">&gt;&gt;</span> quickCheck isoIdentity
+  putStrLn <span class="tok-s">"Maybe obstruction (not injective):"</span>   <span class="tok-o">&gt;&gt;</span> print notInjective
+  putStrLn <span class="tok-s">"Lawless inhabitant breaks identity:"</span>  <span class="tok-o">&gt;&gt;</span> print prop_bad_breaks_identity
+  putStrLn <span class="tok-s">"Case study naturality-II square:"</span>     <span class="tok-o">&gt;&gt;</span> quickCheck prop_naturalityII
+  putStrLn <span class="tok-s">"codeOf is a monoid homomorphism:"</span>     <span class="tok-o">&gt;&gt;</span> quickCheck prop_codeOf_is_hom</code></pre>
+    <p style="margin-bottom:0"><strong>No local GHC on this box</strong> — paste into
+      <a href="https://play.haskell.org">https://play.haskell.org</a> and Run. (Reasoning-verified, not yet
+      compiler-checked.)</p>
+  </div>
+
+  <h2>(iv) Software-engineering case study — "validate-then-batch = batch-then-validate"</h2>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge</span>
+    <p><strong>Domain: an order-ingestion service validating a batch of line-items.</strong></p>
+    <ul>
+      <li><code>t = []</code> — a batch of N raw line-items (or <code>Map SKU</code> if keyed).</li>
+      <li><code>f = Validation [Err]</code> — the <strong>accumulating</strong> applicative (the
+        <code>validation</code> package), <em>not</em> <code>Either</code>. <code>Validation</code> accumulates
+        <em>all</em> errors in the <code>Semigroup [Err]</code>; <code>Either</code> short-circuits on the first. Both
+        are applicatives; only <code>Validation</code>'s <code>&lt;*&gt;</code> is the accumulating one. This choice is
+        the entire reason the example bites — it is the II.5 "middle row, not bottom row" made operational.</li>
+      <li><code>validateItem :: RawItem -&gt; Validation [Err] Item</code>.</li>
+    </ul>
+    <p>Two real code paths must agree:</p>
+    <ul>
+      <li><strong>Path A — validate per-item then assemble:</strong> <code>traverse validateItem batch</code>.</li>
+      <li><strong>Path B — assemble effects then run:</strong> <code>sequenceA (fmap validateItem batch)</code>.</li>
+    </ul>
+    <p><code>traverse g = sequenceA . fmap g</code> makes A ≡ B <em>definitionally</em> — trivial. The
+      <strong>load-bearing</strong> invariant is <strong>Naturality #2</strong> applied to how the result is
+      <em>transported</em> to the dashboard:</p>
+    <blockquote><strong>Domain law.</strong> <code>summarize . traverse validateItem  ≡  traverse (summarize . validateItem)</code>
+      — holds <strong>iff</strong> <code>summarize = hoistValidation codeOf</code> is an applicative morphism, which
+      holds <strong>iff</strong> <code>codeOf :: [Err] -&gt; Set ErrCode</code> is a <strong>monoid homomorphism</strong>
+      (<code>codeOf [] = ∅</code>, <code>codeOf (x&lt;&gt;y) = codeOf x ∪ codeOf y</code>). <em>That is the audit
+      condition.</em></blockquote>
+  </div>
+
+  <p><strong>The bug.</strong> A "cleanup" rewrites <code>codeOf</code> to keep only the first error per list:</p>
+<pre><code>codeOf (e:_) <span class="tok-o">=</span> <span class="tok-t">Set</span><span class="tok-o">.</span>singleton (errCode e)   <span class="tok-c">-- BUG: not a monoid homomorphism</span></code></pre>
+  <p>Now <code>codeOf ([e1] &lt;&gt; [e2]) = {c1} ≠ {c1,c2} = codeOf [e1] ∪ codeOf [e2]</code>, so <code>summarize</code>
+  stops being an applicative morphism and <strong>Naturality #2 fails</strong>.</p>
+
+  <p><strong>Why unit tests pass.</strong> Tests run single items, or batches where every item has ≤1 error. On
+  singletons/empty, head-pick agrees with the homomorphism (a singleton is its own head), so paths A and B coincide.
+  The failure is <em>exactly</em> about how errors <strong>combine across items / across multiple errors in one
+  item</strong> — invisible to ≤1-error inputs and to property tests with lists of size ≤1.</p>
+
+  <p><strong>How it manifests in integration.</strong> The old monolith floats all errors up first (path 1), then runs
+  <code>codeOf</code> once on the concatenated list — dropping everything after the global head:
+  <strong>batch-wide error loss</strong>. The new streaming collector runs <code>codeOf</code> per item (path 2) — each
+  item keeps its own first error. The two dashboards <strong>disagree, intermittently, only on multi-error batches,
+  only after the streaming collector shipped.</strong> It looks like a flaky aggregation race. It is not a race — it is
+  a <strong>broken naturality square</strong>: <code>summarize . traverse ≠ traverse (summarize . _)</code> because
+  <code>summarize</code> stopped being an applicative morphism. The defect is <em>structural</em>, which is why it
+  survives unit tests and surfaces only when two subsystems pick <em>different evaluation orders of the same
+  composition</em>.</p>
+
+  <p><strong>The refactor naturality LICENSES.</strong> With the <em>correct</em>
+  <code>codeOf = Set.fromList . map errCode</code> (a monoid homomorphism), <code>summarize</code> <em>is</em> an
+  applicative morphism, so $(\star)$ gives, <strong>provably</strong>:</p>
+<pre><code>summarize . traverse validateItem  ≡  traverse (summarize . validateItem)</code></pre>
+  <p>This licenses <strong>pushing <code>summarize</code> inside the loop</strong> — streaming it, fusing it with
+  <code>validateItem</code>, running it incrementally as items arrive, with bounded memory (no need to hold the full
+  <code>[Err]</code> of a huge batch). It is the <code>traverse</code> analogue of <strong>map/loop fusion</strong>, and
+  the analogue of <strong>Fubini</strong>: swapping "sum over items" with "apply the error-coding map" is safe
+  precisely because the map is a homomorphism for the combining structure.</p>
+
+  <p><strong>Encode the audit trail in the type.</strong> Make "is an applicative morphism" unforgeable by routing
+  transport through a witness:</p>
+<pre><code><span class="tok-k">newtype</span> <span class="tok-t">MonoidHom</span> m n <span class="tok-o">=</span> <span class="tok-t">UnsafeHom</span> { appHom <span class="tok-o">::</span> m <span class="tok-o">-&gt;</span> n }      <span class="tok-c">-- built only via a checked/QuickCheck-gated builder</span>
+<span class="tok-k">data</span> <span class="tok-t">AppMorph</span> m n <span class="tok-k">where</span> <span class="tok-t">HoistByHom</span> <span class="tok-o">::</span> (<span class="tok-t">Monoid</span> m, <span class="tok-t">Monoid</span> n) <span class="tok-o">=&gt;</span> <span class="tok-t">MonoidHom</span> m n <span class="tok-o">-&gt;</span> <span class="tok-t">AppMorph</span> m n
+runMorph <span class="tok-o">::</span> <span class="tok-t">AppMorph</span> m n <span class="tok-o">-&gt;</span> <span class="tok-t">Validation</span> m a <span class="tok-o">-&gt;</span> <span class="tok-t">Validation</span> n a</code></pre>
+  <p>The fusion refactor is expressible <strong>only</strong> when handed an <code>AppMorph</code> — i.e. only when you
+  have produced the homomorphism witness. The cheap guard is
+  <code>prop_codeOf_is_hom xs ys = codeOf (xs&lt;&gt;ys) == codeOf xs &lt;&gt; codeOf ys</code>, which fails
+  <em>immediately</em> on <code>xs=[e1], ys=[e2]</code> for the buggy <code>codeOf</code> — <strong>no traversal
+  needed</strong>, the violation isolated to the morphism, exactly where it belongs. The integration guard is the
+  instantiated naturality square <code>prop_naturalityII</code>, whose <code>RawItem</code> generator <strong>must</strong>
+  emit ≥2 errors per item or it stays green on a broken <code>codeOf</code> (the unit-test blind spot made
+  explicit).</p>
+
+  <p><strong>A second domain, in brief — concurrent fan-out</strong> (<code>t = []</code>, <code>f = Concurrently</code>).
+  <code>traverse (Concurrently . runJob) specs :: Concurrently [Result]</code> runs jobs in parallel, gathers in input
+  order. <code>runConcurrently :: Concurrently a -&gt; IO a</code> <strong>is</strong> an applicative morphism — so
+  $(\star)$ <em>licenses swapping a parallel <code>traverse</code> for a sequential one without changing results</em>,
+  only timing. But <code>timeout τ :: IO a -&gt; IO (Maybe a)</code> is <strong>not</strong> an applicative morphism —
+  so you may <em>not</em> push <code>timeout</code> inside the traversal and expect agreement: per-job timeout ≠
+  whole-batch timeout. Same shape of bug as the <code>codeOf</code> case: a transport that <em>looks</em> like it should
+  commute but isn't a morphism. The iso obstruction is the same too — <code>Concurrently</code> can throw/cancel,
+  collapsing the shape, so there is no inverse.</p>
+
+  <h2>(v) The cross-field web — the same layer-swap, costume by costume</h2>
+
+  <p>These are genuine structural rhymes — <em>a layer swap is exactly a (lax) distributive law, and its invertibility
+  is exactly a Fubini hypothesis</em> — not loose analogies.</p>
+
+  <ul>
+    <li><strong>Measure theory / Fubini–Tonelli.</strong> $\int_X \int_Y g\, dy\, dx = \int_Y \int_X g\, dx\, dy$ is
+      <code>sequenceA</code> for the "integration applicative" over a product measure; pushing the inner integral past
+      the outer is <code>t (f a) → f (t a)</code>. Law-3 composition coherence <em>is</em> the iterated-integral
+      exchange. The integrability / σ-finiteness hypothesis is the <strong>shape-rigidity (representability)</strong>
+      condition of II.6 — without it the swap fails, exactly as <code>Maybe</code> breaks the iso.</li>
+    <li><strong>Probability / linearity of expectation.</strong> $E[\sum X_i] = \sum E[X_i]$ pulls the
+      <em>expectation</em> applicative out past the <em>finite-sum</em> shape. It holds <strong>without
+      independence</strong> precisely because the container is a <em>fixed-length</em> tuple — <strong>representable</strong>
+      — so here the swap is a genuine <em>iso</em>, the probabilistic echo of the <code>Distributive</code> corner; and
+      it needs only the lax-monoidal (additive) half of <code>E</code>, the "middle row, not bottom row" of II.5.</li>
+    <li><strong>Linear algebra / transpose.</strong> Transposing an $m\times n$ matrix is <code>sequenceA</code> for
+      <code>t = Vec m</code>, <code>f = Vec n</code> (both representable, <code>(Fin k → a)</code>):
+      <code>Vec m (Vec n a) → Vec n (Vec m a)</code> is an <strong>iso</strong> precisely because both shapes are
+      fixed-cardinality — the cleanest invertible instance.</li>
+    <li><strong>Order theory / minimax.</strong> $\sup_x \inf_y \le \inf_y \sup_x$ is the <em>one-way</em>
+      <code>sequenceA</code> in the <code>(max,min)</code>-semiring-as-lax-applicative; equality (the minimax theorem, a
+      true iso) needs convexity/compactness — the order-theoretic statement that the swap is generally only
+      <code>⇒</code>, upgrading to <code>≅</code> only under extra structure.</li>
+    <li><strong>Homological algebra / the two spectral sequences of a double complex.</strong> Row-then-column homology
+      vs. the reverse are two <code>H∘H</code> layerings of the same bicomplex; they agree only on the abutment, and the
+      <code>d₂</code>/connecting maps <em>measure the obstruction</em> — Fubini for homology, where the <em>failure</em>
+      of the naive swap is the whole theory.</li>
+    <li><strong>Differential geometry / Clairaut &amp; curvature.</strong> $\partial_x\partial_y = \partial_y\partial_x$
+      is the swap for the "differentiation applicative"; on a connection it fails, and the defect
+      $\nabla_x\nabla_y - \nabla_y\nabla_x - \nabla_{[x,y]}$ <em>is the curvature</em> — the precise geometric
+      incarnation of "the layer-swap is one-way and its obstruction is a named invariant" (and the place where, unlike
+      our room, a variance/connection structure does enter).</li>
+    <li><strong>Databases / <code>GROUP BY</code> reordering and <code>pivot</code>.</strong> Aggregating A-then-B vs
+      B-then-A, and <code>pivot</code>/<code>unpivot</code> (transpose) of a relation, are
+      <code>sequenceA</code>/<code>distribute</code>; reordering grouped aggregations is sound exactly when the aggregate
+      is a <strong>commutative monoid</strong> (lax-monoidal = <code>Applicative</code>) — the database echo of the
+      applicative-strength requirement of II.5.</li>
+    <li><strong>Concurrency / <code>Promise.all</code>.</strong> <code>Array&lt;Promise&lt;A&gt;&gt; → Promise&lt;Array&lt;A&gt;&gt;</code>
+      is literally <code>sequenceA</code>; order/independence of effects is the applicative law, and short-circuit
+      <code>Promise.all</code> rejection losing the other results is the failing-effect obstruction in production
+      code.</li>
+    <li><strong>Logic / quantifier exchange.</strong> $\exists x\forall y\, \varphi \vdash \forall y\exists x\, \varphi$
+      (the <em>valid</em> direction, not its converse) is <code>sequenceA</code> reading
+      <code>∃ = Σ</code>-applicative over <code>∀ = Π</code>: Naturality #1's square is the proof-theoretic shadow of
+      why this direction is <em>always</em> valid while the converse is not — the one-way <code>⇒</code> again.</li>
+  </ul>
+
+  <p>In profunctor language (Lessons 0007/0008), the whole web is one sentence: <em>a traversal is a finite ordered
+  family of independent foci, and any two independent accumulations over it may be exchanged.</em> The van Laarhoven
+  <code>type Traversal s t a b = forall f. Applicative f =&gt; (a -&gt; f b) -&gt; s -&gt; f t</code> is
+  <code>traverse</code> with the container abstracted away; the <code>Applicative</code>-vs-<code>Monad</code> boundary
+  of II.5 is exactly why <code>Traversing</code> (built on <code>Star</code> of an applicative) is the right profunctor
+  class and a monadic strengthening would not compose. Instantiating <code>f = Const m</code> collapses
+  <code>traverse</code> to <code>foldMapDefault</code> — <strong><code>Foldable</code> is the <code>Const</code>-shadow
+  of <code>Traversable</code></strong>, just as <code>view</code>/<code>toListOf</code> was the <code>Const</code>-shadow
+  of a lens/traversal in 0007/0008.</p>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">Naturality #1 of <code>sequenceA</code> (in the payload <code>a</code>) is "free." What hands it
+      to you, and what does that <em>not</em> cover?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">The Traversable identity law; it also gives you the iso</button></li>
+      <li><button class="quiz-option">Induction on the container; it also gives you law $(\star)$</button></li>
+      <li><button class="quiz-option">Parametricity over <code>a</code>; it does <em>not</em> give the laws, uniqueness, or the iso</button></li>
+      <li><button class="quiz-option">The Applicative <code>&lt;*&gt;</code> law; it also gives the monad-morphism property</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right. The polymorphic type forall a. t (f a) -&gt; f (t a) IS the data of a natural transformation (Reynolds/Wadler), so the square in a is free — but the free theorem gives ONLY that square: not the Traversable/Applicative laws, not uniqueness, not the iso."
+      data-wrong="Parametricity over a is what hands you the square (forall a. t (f a) -&gt; f (t a) is the data of an NT). And crucially it gives ONLY that square — the laws, uniqueness, and the iso are separate obligations proved by induction."></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">Naturality #2 (law $(\star)$, <code>φ . traverse g = traverse (φ . g)</code>) is quantified over
+      which arrows <code>φ : f ⇒ g</code>?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">All natural transformations between the two functors</button></li>
+      <li><button class="quiz-option">Applicative morphisms — those preserving <code>pure</code> and <code>&lt;*&gt;</code></button></li>
+      <li><button class="quiz-option">Monad morphisms only — those preserving <code>return</code> and <code>&gt;&gt;=</code></button></li>
+      <li><button class="quiz-option">Any function <code>f a → g a</code>, no structure required</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Exactly. forall f. Applicative f =&gt; … quantifies over applicative morphisms: φ (pure x) = pure x and φ (u &lt;*&gt; v) = φ u &lt;*&gt; φ v. Those two facts are the whole content; dup fails pure-preservation, so (⋆) genuinely breaks for it."
+      data-wrong="It's applicative morphisms — φ preserving pure and &lt;*&gt;. Those two facts power the inductive proof of (⋆); a general NT (e.g. dup, which fails pure-preservation) breaks it. Monad morphisms are strictly stronger than needed."></div>
+  </div>
+
+  <div class="quiz" data-answer="3">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">Why is <code>sequenceA :: [Maybe a] → Maybe [a]</code> only a one-way <code>⇒</code>, not an
+      iso?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Because <code>Maybe</code> is contravariant, flipping the variance</button></li>
+      <li><button class="quiz-option">Because lists are infinite, so the swap diverges</button></li>
+      <li><button class="quiz-option">Because <code>Maybe</code> is not a monad, so <code>join</code> is missing</button></li>
+      <li><button class="quiz-option">Because a <code>Nothing</code> collapses the list, discarding its length — the map is not injective, so no left inverse exists</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Yes. sequenceA [Just 1, Nothing] = Nothing = sequenceA [Nothing]: two inputs, one output ⇒ not injective ⇒ no left inverse. The output Nothing :: Maybe [a] threw away the length; [] is not representable, so no distribute exists. (No variance flip is involved — effects multiply/annihilate shape.)"
+      data-wrong="The output Nothing discards the list's length: sequenceA [Just 1, Nothing] = Nothing = sequenceA [Nothing], so the map is not injective and has no left inverse. [] is non-representable (no fixed position set). It's NOT about variance or about Maybe being/not being a monad."></div>
+  </div>
+
+  <h2>Problems</h2>
+  <ol>
+    <li><strong>The other annihilation.</strong> Compute <code>sequence [[1,2],[3]]</code> by hand from
+      <code>sequenceL = foldr (\x acc -&gt; (:) &lt;$&gt; x &lt;*&gt; acc) (pure [])</code> and confirm it equals the
+      Cartesian-product list <code>[[1,3],[2,3]]</code>. Then argue, in one sentence, why this <em>multiplication</em>
+      of shape (2 inner lists → 4 results before reshaping) blocks a left inverse just as <code>Maybe</code>'s
+      <em>annihilation</em> does.</li>
+    <li><strong>Composition law on <code>Tree</code>.</strong> Take <code>k x = if even x then Just x else Nothing</code>
+      and <code>g x = [x, x+1]</code>. Evaluate both sides of
+      <code>traverse (Compose . fmap g . k) = Compose . fmap (traverse g) . traverse k</code> on a small
+      <code>Branch (Leaf 2) (Leaf 3)</code> and verify they agree — this is the Fubini/associativity coherence for
+      nested applicatives.</li>
+    <li><strong>Sharpen a bad witness.</strong> Explain precisely why <code>bad = const []</code> is a <em>coincidental</em>
+      pass of $(\star)$ on nonempty lists (so it proves nothing), and why <code>dup</code> on the <em>empty</em>
+      container is a genuine witness. Identify the single applicative-morphism law <code>dup</code> violates that the
+      empty-container test isolates.</li>
+    <li><strong>The lawless inhabitant.</strong> Verify that <code>badTraverse k = sequenceL . map k . reverse</code>
+      satisfies Naturality #1 (chase it against an <code>fmap</code>) yet breaks the identity law on the non-palindrome
+      <code>[1,2]</code>. State which guarantee parametricity gives and which it withholds.</li>
+    <li><strong>Find the iso boundary.</strong> For <code>data Pair a = Pair a a</code>, write
+      <code>distribute :: Functor f =&gt; f (Pair a) -&gt; Pair (f a)</code> and check it inverts <code>sequenceA</code>.
+      Then explain in one line why the same cannot be written for <code>[]</code> — connect it to "<code>Pair</code> is
+      representable (<code>Bool → a</code>), <code>[]</code> is not."</li>
+    <li><strong>Audit-the-homomorphism.</strong> For the buggy <code>codeOf (e:_) = Set.singleton (errCode e)</code>,
+      exhibit the smallest pair of error-lists on which <code>prop_codeOf_is_hom</code> fails, and connect that failure
+      to the dashboards disagreeing only on multi-error batches.</li>
+  </ol>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and ask the book</span>
+    <p><strong>Conor McBride &amp; Ross Paterson, <em>Applicative Programming with Effects</em> (JFP 2008), §3
+      "Traversing data structures"</strong> — the origin of <code>traverse</code>/<code>sequenceA</code>, the
+      Traversable <em>naturality</em> law $(\star)$, and the explicit insistence on
+      <code>Applicative</code>-not-<code>Monad</code>. <strong>Jaskelioff–Rypáček (MSFP 2012)</strong> supplies the
+      representation theorem behind II.3; <strong>Gibbons–Oliveira (2009)</strong> the Fubini / "two folds commute"
+      calculational identities; <strong>Kmett's <code>lens</code></strong> (<code>Control.Lens.Traversal</code>,
+      <code>Data.Distributive</code>) the profunctor/<code>Distributive</code> coordinates for the iso boundary.</p>
+    <p><strong>This room IS grounded in Yukita.</strong> The free-naturality square is Yukita §1.6 Def 1.9 (the
+      naturality square, Fig 1.15); the per-shape "natural-transformation-into-a-representable" mechanism that powers
+      II.3/II.6 is the <strong>Yoneda lemma</strong>, Yukita §7.2–7.3 (Thm 7.3); and the
+      reverse-engineering-polymorphic-functions reading of "parametricity is naturality" is the
+      CoYoneda discussion of §7.5. Ask the notebook for the cited grounding before teaching:</p>
+<pre><code>notebooklm ask <span class="tok-s">"how does the book define natural transformations and prove the Yoneda lemma?"</span></code></pre>
+    <p>Local CT homes (no <code>Traversable</code> chapter exists in the local CTFP source — confirmed by grep):
+      Milewski §1.10 <em>Natural Transformations</em> (<code>src/content/1.10/…</code>) and §2.4 <em>Representable
+      Functors</em> (<code>src/content/2.4/…</code>) for the iso boundary; and this project's
+      <code>lessons/0008-traversals-lenses-with-applicative.html</code> for the optics dial-up.</p>
+  </div>
+
+  <p class="ask-teacher">📣 You can now point at the concrete arrow <code>t∘f ⇒ f∘t</code>, name its <em>two</em>
+  naturalities (free in <code>a</code>, constrained-to-applicative-morphisms in <code>f</code>), prove $(\star)$ by
+  container induction rather than slogan, and locate the exact value (a <code>Nothing</code> that ate a length) where
+  the convenient iso degrades to a one-way ⇒. Next room: <a href="04-frobenius.html"><strong>04 · Frobenius</strong></a>
+  — the reciprocity/adjunction where a different pair of layers swap, and where the "swap is one-way unless an extra
+  structure is present" discipline meets induction/restriction.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li>Conor McBride &amp; Ross Paterson, <em>Applicative Programming with Effects</em>, JFP 18(1), 2008 — §3
+        "Traversing data structures": the origin of <code>traverse</code>/<code>sequenceA</code>, the Traversable
+        naturality law $(\star)$, and the insistence on <code>Applicative</code> not <code>Monad</code>.</li>
+      <li>Brent Yorgey, <em>Typeclassopedia</em>, "Traversable" — the cleanest statement of the three laws (naturality,
+        identity, composition) and the <code>traverse</code>/<code>sequenceA</code> interdefinition; the project's
+        working home for this room (NOTES lesson 0008).</li>
+      <li>Mauro Jaskelioff &amp; Ondřej Rypáček, <em>An Investigation of the Laws of Traversals</em>, MSFP 2012 — the
+        representation theorem: lawful <code>Traversable ≅ finitary container</code>, the coend / sum-of-shapes
+        characterization that forces $(\star)$ (the rigorous backing for II.3).</li>
+      <li>Jeremy Gibbons &amp; Bruno Oliveira, <em>The Essence of the Iterator Pattern</em>, 2009 — traversal as
+        universal iteration, and the Fubini / "two folds commute" calculational identities.</li>
+      <li>Edward Kmett, <code>lens</code> — <code>Control.Lens.Traversal</code> (van Laarhoven encoding) and
+        <code>Data.Distributive</code> — the profunctor/<code>Traversing</code> coordinates and the
+        <code>Distributive</code> (= representable) class marking exactly where <code>sequenceA</code> becomes
+        invertible (<code>distribute</code>).</li>
+      <li>Local CT homes: Milewski, <em>CTFP</em> §1.10 <em>Natural Transformations</em>
+        (<code>src/content/1.10/natural-transformations.tex</code>) and §2.4 <em>Representable Functors</em>
+        (<code>src/content/2.4/…</code>) for the iso boundary; Yukita §1.6 (naturality square, Def 1.9) and §7.3 Thm 7.3
+        (the Yoneda lemma) for the per-shape mechanism; this project's
+        <code>lessons/0008-traversals-lenses-with-applicative.html</code> for the optics dial-up.</li>
+      <li>Beck's distributive laws (Mac Lane VI.8 environs / nLab "distributive law") — read <em>to see what
+        <code>traverse</code> deliberately is not</em>: the four-law monad-over-monad shape, contrasted with the
+        lax-monoidal weakening of II.5.</li>
+    </ol>
+    <div class="nav-row">
+      <a href="02-the-determinant.html">◂ Room 2: The determinant</a>
+      <a href="00-overview.html">Overview ▸ all ten rooms</a>
+      <a href="04-frobenius.html">Room 4: Frobenius ▸</a>
+    </div>
+  </div>
+
+  <script src="../../assets/quiz.js"></script>
+</main>
+</body>
+</html>

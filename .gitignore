@@ -24,3 +24,6 @@ out/*
 *.ind
 *.out
 *.toc
+
+# Wiki content is synced to the GitHub wiki separately; do not commit it here.
+/droid-wiki/

@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson · Profunctor optics — one shape, one dot</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">Lesson 0010 · Part 2 · Optics · Capstone</p>
+    <h1>Profunctor optics — one shape, one dot</h1>
+    <p class="subtitle">The promise from 0009, paid off. Re-encode lens, prism, and traversal as a single shape
+      — <code>p a b -&gt; p s t</code> for a profunctor <code>p</code> — and they <em>all</em> compose with the
+      plain <code>.</code> you already use for functions. A lens composes with a prism. That's the whole point of
+      the optics libraries.</p>
+    <div class="meta">
+      <span>~13 minutes · the deep end</span>
+      <span>Win: know why <code>aLens . aPrism</code> typechecks and composes</span>
+      <span>Source: CTFP §1.8 · Profunctor Optics (Pickering et al.)</span>
+    </div>
+  </header>
+
+  <p>You now have three optics, but each one only composed with <em>its own kind</em>: lenses with lenses (0007),
+  traversals with traversals (0008), prisms with prisms (0009, via <code>composeP</code>). A lens could not
+  compose with a prism. That's the wall this lesson tears down. The trick: stop encoding each optic differently,
+  and give them all <strong>one shape</strong>.</p>
+
+  <div class="callout aside">
+    <span class="label">If you keep one thing</span>
+    <p>Every optic is a function <code>p a b -&gt; p s t</code> that works for all profunctors <code>p</code> in
+      some class. <strong>Lens</strong> needs <code>Strong p</code>; <strong>prism</strong> needs
+      <code>Choice p</code>. Composing them with <code>.</code> just <em>unions</em> the constraints — so
+      <code>aLens . aPrism</code> is an optic needing <code>(Strong p, Choice p)</code>, and it runs because the
+      function arrow <code>(-&gt;)</code> satisfies both. The rest is detail.</p>
+  </div>
+
+  <h2>The profunctor (the <code>dimap</code> I owed you since 0004)</h2>
+
+  <p>A <strong>profunctor</strong> <code>p a b</code> is like a "process from <code>a</code> to <code>b</code>." It
+  is <em>contravariant</em> in its input <code>a</code> (0004) and <em>covariant</em> in its output <code>b</code>
+  (0002) — so you can adapt <strong>both ends</strong>:</p>
+
+<pre><code><span class="tok-k">class</span> <span class="tok-t">Profunctor</span> p <span class="tok-k">where</span>
+  dimap <span class="tok-o">::</span> (a' <span class="tok-o">-&gt;</span> a) <span class="tok-o">-&gt;</span> (b <span class="tok-o">-&gt;</span> b') <span class="tok-o">-&gt;</span> p a b <span class="tok-o">-&gt;</span> p a' b'
+<span class="tok-c">--         pre-process input   post-process output   adapt both ends</span></code></pre>
+
+  <p>The one profunctor you've used your whole life is the <strong>function arrow</strong> <code>(-&gt;)</code>.
+  For it, <code>dimap</code> is just compose-on-both-sides:</p>
+
+<pre><code><span class="tok-k">instance</span> <span class="tok-t">Profunctor</span> (<span class="tok-o">-&gt;</span>) <span class="tok-k">where</span>
+  dimap pre post h <span class="tok-o">=</span> post <span class="tok-o">.</span> h <span class="tok-o">.</span> pre   <span class="tok-c">-- feed input through pre, send output through post</span></code></pre>
+
+  <h2>One shape for every optic</h2>
+
+  <p>An <strong>optic</strong> is a function that lifts a process on the part to a process on the whole — for
+  <em>every</em> profunctor in a chosen class:</p>
+
+<pre><code><span class="tok-k">type</span> <span class="tok-t">Optic</span> c s t a b <span class="tok-o">=</span> <span class="tok-k">forall</span> p<span class="tok-o">.</span> c p <span class="tok-o">=&gt;</span> p a b <span class="tok-o">-&gt;</span> p s t</code></pre>
+
+  <p>(<code>forall p. c p =&gt;</code> reads "for every profunctor <code>p</code> in class <code>c</code>"; the
+  <code>RankNTypes</code> pragma is what lets a type alias carry its own <code>forall</code>.) The class
+  <code>c</code> is the entire difference between the optics. Two small powers do all the work — the ability to
+  focus a <em>product</em> slot, and a <em>sum</em> branch:</p>
+
+<pre><code><span class="tok-c">-- Strong: focus one slot of a PRODUCT, carrying the rest (c) along untouched.</span>
+<span class="tok-k">class</span> <span class="tok-t">Profunctor</span> p <span class="tok-o">=&gt;</span> <span class="tok-t">Strong</span> p <span class="tok-k">where</span>
+  first' <span class="tok-o">::</span> p a b <span class="tok-o">-&gt;</span> p (a, c) (b, c)
+
+<span class="tok-c">-- Choice: focus one branch of a SUM, carrying the other (c) along untouched.</span>
+<span class="tok-k">class</span> <span class="tok-t">Profunctor</span> p <span class="tok-o">=&gt;</span> <span class="tok-t">Choice</span> p <span class="tok-k">where</span>
+  right' <span class="tok-o">::</span> p a b <span class="tok-o">-&gt;</span> p (<span class="tok-t">Either</span> c a) (<span class="tok-t">Either</span> c b)</code></pre>
+
+  <p>(<code>first'</code> is read "first-prime" — the <code>'</code> is just a normal letter in a Haskell name.)
+  Now the whole optic zoo is one line each — only the constraint changes:</p>
+
+  <div class="callout law">
+    <span class="label">The constraint <em>is</em> the optic</span>
+<pre><code><span class="tok-t">Iso</span>       s t a b <span class="tok-o">=</span> <span class="tok-k">forall</span> p<span class="tok-o">.</span> <span class="tok-t">Profunctor</span> p <span class="tok-o">=&gt;</span> p a b <span class="tok-o">-&gt;</span> p s t   <span class="tok-c">-- adapt both ends, nothing more</span>
+<span class="tok-t">Lens</span>      s t a b <span class="tok-o">=</span> <span class="tok-k">forall</span> p<span class="tok-o">.</span> <span class="tok-t">Strong</span> p     <span class="tok-o">=&gt;</span> p a b <span class="tok-o">-&gt;</span> p s t   <span class="tok-c">-- + focus a product slot</span>
+<span class="tok-t">Prism</span>     s t a b <span class="tok-o">=</span> <span class="tok-k">forall</span> p<span class="tok-o">.</span> <span class="tok-t">Choice</span> p     <span class="tok-o">=&gt;</span> p a b <span class="tok-o">-&gt;</span> p s t   <span class="tok-c">-- + focus a sum branch</span>
+<span class="tok-t">Traversal</span> s t a b <span class="tok-o">=</span> <span class="tok-k">forall</span> p<span class="tok-o">.</span> <span class="tok-t">Traversing</span> p <span class="tok-o">=&gt;</span> p a b <span class="tok-o">-&gt;</span> p s t   <span class="tok-c">-- Traversing EXTENDS Strong+Choice with `wander`</span></code></pre>
+    <p>Same dial as 0008's functor dial — but turned on a <em>profunctor</em>. One subtlety worth keeping
+      straight: <code>Traversing</code> is <em>not</em> just <code>Strong</code> and <code>Choice</code> glued
+      together — it adds <code>wander</code>, the power to hit <em>zero-or-more</em> foci (0008's "many").
+      Composing a lens with a prism gives only an <strong>affine</strong> traversal — at most one focus, needing
+      just <code>(Strong p, Choice p)</code>; a <em>full</em> traversal needs that extra <code>wander</code>.</p>
+  </div>
+
+  <h2>Building a lens and a prism</h2>
+
+  <p>From an ordinary getter/setter (lens) or build/match (prism, the <code>s -&gt; Maybe a</code> from 0009),
+  the builders are short — <code>dimap</code> adapts the ends, <code>first'</code>/<code>right'</code> supplies
+  the focusing:</p>
+
+<pre><code>lens <span class="tok-o">::</span> (s <span class="tok-o">-&gt;</span> a) <span class="tok-o">-&gt;</span> (s <span class="tok-o">-&gt;</span> a <span class="tok-o">-&gt;</span> s) <span class="tok-o">-&gt;</span> <span class="tok-t">Lens</span> s a
+lens get set <span class="tok-o">=</span> dimap (\s <span class="tok-o">-&gt;</span> (get s, s)) (\(a, s) <span class="tok-o">-&gt;</span> set s a) <span class="tok-o">.</span> first'
+
+prism <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> s) <span class="tok-o">-&gt;</span> (s <span class="tok-o">-&gt;</span> <span class="tok-t">Maybe</span> a) <span class="tok-o">-&gt;</span> <span class="tok-t">Prism</span> s a
+prism build match <span class="tok-o">=</span> dimap (\s <span class="tok-o">-&gt;</span> maybe (<span class="tok-t">Left</span> s) <span class="tok-t">Right</span> (match s)) (either id build) <span class="tok-o">.</span> right'
+<span class="tok-c">--   maybe d g m : returns d on Nothing, else g applied to the Just's value</span>
+<span class="tok-c">--   either f g e : runs f on a Left, g on a Right  (collapses the Either to one type)</span></code></pre>
+
+  <h2>The payoff: <code>.</code> composes them, and mixes them</h2>
+
+  <p>Two optics <code>o1 :: p a b -&gt; p s t</code> and <code>o2 :: p x y -&gt; p a b</code> compose by ordinary
+  function composition: <code>o1 . o2 :: p x y -&gt; p s t</code>. And here's the part that was impossible before —
+  a <code>Strong</code> lens and a <code>Choice</code> prism compose, because the result simply
+  <strong>asks for both powers</strong>, <code>(Strong p, Choice p) =&gt; …</code>, and the function arrow
+  <code>(-&gt;)</code> happens to have both:</p>
+
+<pre><code>over (_1 <span class="tok-o">.</span> _Right) (<span class="tok-o">+</span><span class="tok-s">1</span>) (<span class="tok-t">Right</span> <span class="tok-s">5</span> <span class="tok-o">::</span> <span class="tok-t">Either</span> <span class="tok-t">String</span> <span class="tok-t">Int</span>, <span class="tok-s">"x"</span>)   <span class="tok-c">-- (Right 6,"x")</span>
+<span class="tok-c">--    ^ a LENS   ^ a PRISM     one dot. The composite needs (Strong p, Choice p); (-&gt;) supplies both.</span></code></pre>
+
+  <p>How is <code>over</code> just function application? Instantiate the optic's <code>p</code> at the function
+  arrow: <code>Optic Strong s t a b</code> at <code>p = (-&gt;)</code> becomes <code>(a -&gt; b) -&gt; (s -&gt; t)</code>
+  — which <em>is</em> "modify the focus." So <code>over o f = o f</code>. Pick a different <code>p</code> (a
+  <code>Forget r</code>, say) and the very same optic gives you <code>view</code> / <code>preview</code> instead —
+  one value, many tools, exactly the 0007 idea one level up.</p>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge — this is what the libraries are</span>
+    <p>You have just reconstructed the engine of every modern optics library. Haskell's
+      <code>lens</code> and <code>optics</code>, PureScript's <code>profunctor-lenses</code>, and TS's
+      <code>@effect/Optic</code> all use (variants of) this profunctor encoding so that a single composition
+      operator threads lenses, prisms, traversals, and isos <em>together</em>: <code>user . _Just . address . each . _Right</code>
+      is one path, mixing product-focus and sum-focus freely. The reason that one line typechecks is the reason
+      on this page — composition unions the capabilities, and a concrete carrier (the function arrow, or
+      <code>Forget</code>) supplies them. When you reach for an optic in real code, you are choosing a constraint
+      and letting <code>.</code> do the rest.</p>
+  </div>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">What single shape does every profunctor optic have?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option"><code>p a b -&gt; p s t</code> for a constrained profunctor <code>p</code></button></li>
+      <li><button class="quiz-option"><code>(a -&gt; f b) -&gt; (s -&gt; f t)</code>, for a functor <code>f</code></button></li>
+      <li><button class="quiz-option">A record pairing a getter with a setter value</button></li>
+      <li><button class="quiz-option">A match function paired with a builder value</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Yes: forall p. c p =&gt; p a b -&gt; p s t. The constraint c (Strong, Choice, …) is the only thing that differs between optics."
+      data-wrong="It's forall p. c p =&gt; p a b -&gt; p s t — the constraint c is what differs between optics; the van Laarhoven form is a sibling."></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">Which capability gives a lens, and which gives a prism?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option"><code>Choice</code> → lens (product); <code>Strong</code> → prism (sum)</button></li>
+      <li><button class="quiz-option"><code>Strong</code> → lens (product); <code>Choice</code> → prism (sum)</button></li>
+      <li><button class="quiz-option"><code>Strong</code> → both; <code>Choice</code> is traversal-only</button></li>
+      <li><button class="quiz-option"><code>Choice</code> → isos; <code>Strong</code> → folds only</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right: Strong (first') focuses a product slot = lens; Choice (right') focuses a sum branch = prism."
+      data-wrong="Strong (first') focuses a product slot → lens; Choice (right') focuses a sum branch → prism. Don't swap them."></div>
+  </div>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">Why does a lens compose with a prism under a plain <code>.</code>?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">A bespoke operator bridges the two encodings</button></li>
+      <li><button class="quiz-option">Lenses silently downcast into prisms first</button></li>
+      <li><button class="quiz-option">The composite simply demands both constraints</button></li>
+      <li><button class="quiz-option">Only after converting them both to traversals</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right — both have shape p _ _ -&gt; p _ _, so (.) composes them; the result needs (Strong p, Choice p), and (-&gt;) has both."
+      data-wrong="Both share p _ _ -&gt; p _ _, so plain (.) composes them; the composite just asks for (Strong p, Choice p), which (-&gt;) satisfies."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 6 minutes · run the engine, then extend it</span>
+    <p>This program is complete and runs as-is — no blanks. First <em>predict</em> the four printed lines, then
+      paste into <a href="https://play.haskell.org/">play.haskell.org</a> and check. (No local <code>runghc</code>
+      on this box.) It uses the simpler monomorphic <code>Lens s a</code> / <code>Prism s a</code> — same idea as
+      the <code>s t a b</code> table above, fewer type variables. Stretch goal in the comment at the bottom.</p>
+<pre><code><span class="tok-o">{-# LANGUAGE RankNTypes #-}</span>
+
+<span class="tok-k">class</span> <span class="tok-t">Profunctor</span> p <span class="tok-k">where</span>
+  dimap <span class="tok-o">::</span> (a' <span class="tok-o">-&gt;</span> a) <span class="tok-o">-&gt;</span> (b <span class="tok-o">-&gt;</span> b') <span class="tok-o">-&gt;</span> p a b <span class="tok-o">-&gt;</span> p a' b'
+
+<span class="tok-k">class</span> <span class="tok-t">Profunctor</span> p <span class="tok-o">=&gt;</span> <span class="tok-t">Strong</span> p <span class="tok-k">where</span>
+  first' <span class="tok-o">::</span> p a b <span class="tok-o">-&gt;</span> p (a, c) (b, c)
+
+<span class="tok-k">class</span> <span class="tok-t">Profunctor</span> p <span class="tok-o">=&gt;</span> <span class="tok-t">Choice</span> p <span class="tok-k">where</span>
+  right' <span class="tok-o">::</span> p a b <span class="tok-o">-&gt;</span> p (<span class="tok-t">Either</span> c a) (<span class="tok-t">Either</span> c b)
+
+<span class="tok-k">instance</span> <span class="tok-t">Profunctor</span> (<span class="tok-o">-&gt;</span>) <span class="tok-k">where</span>
+  dimap pre post h <span class="tok-o">=</span> post <span class="tok-o">.</span> h <span class="tok-o">.</span> pre
+<span class="tok-k">instance</span> <span class="tok-t">Strong</span> (<span class="tok-o">-&gt;</span>) <span class="tok-k">where</span>
+  first' h (a, c) <span class="tok-o">=</span> (h a, c)
+<span class="tok-k">instance</span> <span class="tok-t">Choice</span> (<span class="tok-o">-&gt;</span>) <span class="tok-k">where</span>
+  right' _ (<span class="tok-t">Left</span>  c) <span class="tok-o">=</span> <span class="tok-t">Left</span> c
+  right' h (<span class="tok-t">Right</span> a) <span class="tok-o">=</span> <span class="tok-t">Right</span> (h a)
+
+<span class="tok-k">type</span> <span class="tok-t">Lens</span>  s a <span class="tok-o">=</span> <span class="tok-k">forall</span> p<span class="tok-o">.</span> <span class="tok-t">Strong</span> p <span class="tok-o">=&gt;</span> p a a <span class="tok-o">-&gt;</span> p s s
+<span class="tok-k">type</span> <span class="tok-t">Prism</span> s a <span class="tok-o">=</span> <span class="tok-k">forall</span> p<span class="tok-o">.</span> <span class="tok-t">Choice</span> p <span class="tok-o">=&gt;</span> p a a <span class="tok-o">-&gt;</span> p s s
+
+lens <span class="tok-o">::</span> (s <span class="tok-o">-&gt;</span> a) <span class="tok-o">-&gt;</span> (s <span class="tok-o">-&gt;</span> a <span class="tok-o">-&gt;</span> s) <span class="tok-o">-&gt;</span> <span class="tok-t">Lens</span> s a
+lens get set <span class="tok-o">=</span> dimap (\s <span class="tok-o">-&gt;</span> (get s, s)) (\(a, s) <span class="tok-o">-&gt;</span> set s a) <span class="tok-o">.</span> first'
+
+prism <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> s) <span class="tok-o">-&gt;</span> (s <span class="tok-o">-&gt;</span> <span class="tok-t">Maybe</span> a) <span class="tok-o">-&gt;</span> <span class="tok-t">Prism</span> s a
+prism build match <span class="tok-o">=</span> dimap (\s <span class="tok-o">-&gt;</span> maybe (<span class="tok-t">Left</span> s) <span class="tok-t">Right</span> (match s)) (either id build) <span class="tok-o">.</span> right'
+
+over <span class="tok-o">::</span> ((a <span class="tok-o">-&gt;</span> a) <span class="tok-o">-&gt;</span> (s <span class="tok-o">-&gt;</span> s)) <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> a) <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> s
+over o f <span class="tok-o">=</span> o f   <span class="tok-c">-- at p = (-&gt;), an optic IS over</span>
+
+_1 <span class="tok-o">::</span> <span class="tok-t">Lens</span> (a, c) a
+_1 <span class="tok-o">=</span> lens fst (\(_, c) a <span class="tok-o">-&gt;</span> (a, c))
+
+_Right <span class="tok-o">::</span> <span class="tok-t">Prism</span> (<span class="tok-t">Either</span> e a) a
+_Right <span class="tok-o">=</span> prism <span class="tok-t">Right</span> (\v <span class="tok-o">-&gt;</span> <span class="tok-k">case</span> v <span class="tok-k">of</span> { <span class="tok-t">Right</span> a <span class="tok-o">-&gt;</span> <span class="tok-t">Just</span> a; <span class="tok-t">Left</span> _ <span class="tok-o">-&gt;</span> <span class="tok-t">Nothing</span> })
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  print (over _1     (<span class="tok-o">+</span><span class="tok-s">1</span>) (<span class="tok-s">10</span>, <span class="tok-s">"x"</span>))                         <span class="tok-c">-- (11,"x")     a LENS</span>
+  print (over _Right (<span class="tok-o">+</span><span class="tok-s">1</span>) (<span class="tok-t">Right</span> <span class="tok-s">5</span>  <span class="tok-o">::</span> <span class="tok-t">Either</span> <span class="tok-t">String</span> <span class="tok-t">Int</span>))    <span class="tok-c">-- Right 6      a PRISM</span>
+  print (over _Right (<span class="tok-o">+</span><span class="tok-s">1</span>) (<span class="tok-t">Left</span> <span class="tok-s">"e"</span> <span class="tok-o">::</span> <span class="tok-t">Either</span> <span class="tok-t">String</span> <span class="tok-t">Int</span>))    <span class="tok-c">-- Left "e"     other branch untouched</span>
+  print (over (_1 <span class="tok-o">.</span> _Right) (<span class="tok-o">+</span><span class="tok-s">1</span>) (<span class="tok-t">Right</span> <span class="tok-s">5</span> <span class="tok-o">::</span> <span class="tok-t">Either</span> <span class="tok-t">String</span> <span class="tok-t">Int</span>, <span class="tok-s">"x"</span>))  <span class="tok-c">-- (Right 6,"x")  LENS . PRISM!</span>
+  <span class="tok-c">-- Stretch: add  _2 :: Lens (c, a) a ;  _2 = lens snd (\(c, _) a -&gt; (c, a))</span>
+  <span class="tok-c">-- then try:  print (over (_2 . _Right) (+1) ("x", Right 5 :: Either String Int))   -- ("x",Right 6)</span></code></pre>
+    <p style="margin-bottom:0">Predict the four lines, then run. Add <code>_2</code> and the stretch line, and
+      send me what it prints — that's your capstone check.</p>
+  </div>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and where this came from</span>
+    <p><strong>CTFP §1.8 "Functoriality"</strong><sup class="cite"><a href="#s1">1</a></sup> — the
+      <em>Profunctors</em> section: <code>dimap</code>, and the line "Profunctors have their application in the
+      Haskell lens library." Local <code>src/content/1.8/functoriality.tex</code>. This is the
+      <code>dimap</code> teaser first floated back in 0004.</p>
+    <p><strong>The profunctor-optics encoding</strong><sup class="cite"><a href="#s2">2</a></sup> is from
+      Pickering, Gibbons &amp; Wu, <em>"Profunctor Optics: Modular Data Accessors"</em> (2017), and lives in
+      Edward Kmett's <code>lens</code> (<code>Choice</code>, <code>Strong</code>, <code>Data.Profunctor</code>)
+      and the <code>optics</code> library.</p>
+    <p><strong>Spine note:</strong> this closes the optics arc — built entirely on your own ladder (0002 Functor,
+      0004 Contravariant/<code>dimap</code>, 0007 Lens, 0008 Traversal, 0009 Prism). Want a second voice on
+      profunctors?</p>
+<pre><code>notebooklm ask <span class="tok-s">"how does the book define a Profunctor and dimap?"</span></code></pre>
+  </div>
+
+  <p class="ask-teacher">📣 That closes <strong>optics</strong> — and a big chunk of Part 2. You can now read the
+  scariest signatures in <code>lens</code> and say what they mean and why they compose. Where next? Options:
+  <strong>(a)</strong> backfill <em>representable functors</em> (the §2.4/§7.2 we skipped before Yoneda);
+  <strong>(b)</strong> <em>Adjunctions</em> (the next big CT idea, and the home of <code>curry</code>/<code>uncurry</code>,
+  free/forgetful); <strong>(c)</strong> <em>Monads, categorically</em>. Tell me which — or send your stretch output first.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li id="s1">Bartosz Milewski, <em>Category Theory for Programmers</em>, §1.8 "Functoriality" — the
+        <em>Profunctors</em> section (<code>class Profunctor p where dimap :: …</code>; "Profunctors have their
+        application in the Haskell lens library") — local <code>src/content/1.8/functoriality.tex</code>.</li>
+      <li id="s2">Matthew Pickering, Jeremy Gibbons, Nicolas Wu, <em>"Profunctor Optics: Modular Data
+        Accessors"</em> (The Art, Science, and Engineering of Programming, 2017). Implemented in Edward Kmett's
+        <em>lens</em> (<code>Control.Lens</code>, <code>Data.Profunctor</code>) and the <em>optics</em> library.
+        Course refs: <a href="../reference/contravariant.html">contravariant card</a> ·
+        <a href="../reference/glossary.html">glossary</a>.</li>
+    </ol>
+    <div class="nav-row">
+      <a href="0009-prisms-the-lens-dualized.html">◂ Lesson: Prisms</a>
+      <a href="0007-lenses-are-natural-transformations.html">Revisit ▸ Lenses</a>
+    </div>
+  </div>
+
+  <script src="../assets/quiz.js"></script>
+</main>
+</body>
+</html>

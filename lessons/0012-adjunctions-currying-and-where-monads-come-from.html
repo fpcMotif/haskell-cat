@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson · Adjunctions — currying is one, and monads come from them</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+<main class="page">
+
+  <header class="masthead">
+    <p class="eyebrow">Lesson 0012 · Part 3 · Adjunctions</p>
+    <h1>Adjunctions — currying is one, and monads come from them</h1>
+    <p class="subtitle">An adjunction <code>F ⊣ G</code> is a natural bijection between two hom-sets — the
+      loosest, most useful "almost-inverse" two functors can have. You've used the biggest one your whole career:
+      <code>curry</code> / <code>uncurry</code>. And every adjunction hands you a monad <code>G∘F</code> — which
+      is where <em>State</em> (and 0011's machinery) comes from.</p>
+    <div class="meta">
+      <span>~12 minutes</span>
+      <span>Win: read <code>F ⊣ G</code>, see currying as one, and get a monad from it</span>
+      <span>Source: CTFP §3.2 · §3.3</span>
+    </div>
+  </header>
+
+  <p>Notation first: <code>F ⊣ G</code> reads "<strong><code>F</code> is left adjoint to <code>G</code></strong>"
+  (the turnstile <code>⊣</code> points from left adjoint to right). An adjunction is the categorical version of
+  "these two functors are <em>almost</em> inverse" — not an isomorphism, but a <strong>natural bijection of
+  arrows</strong>. And <code>≅</code> below means "in natural bijection / naturally isomorphic."</p>
+
+  <h2>The hom-set bijection</h2>
+
+  <p>Given <code>F : C → D</code> (left) and <code>G : D → C</code> (right), <code>F ⊣ G</code> means there's a
+  bijection, natural in <code>a</code> and <code>b</code>:<sup class="cite"><a href="#s1">1</a></sup></p>
+
+<pre><code><span class="tok-t">Hom</span>(<span class="tok-t">F</span> a, b)  ≅  <span class="tok-t">Hom</span>(a, <span class="tok-t">G</span> b)
+<span class="tok-c">--  arrows  F a -&gt; b   in D   correspond, one-to-one, to   arrows  a -&gt; G b   in C</span></code></pre>
+
+  <p>You already know the canonical one. Fix a type <code>b</code> and take <code>F = (× b)</code> (pair with
+  <code>b</code>) and <code>G = (b →)</code> (functions <em>from</em> <code>b</code>). The bijection is
+  <strong>currying</strong>:<sup class="cite"><a href="#s1">1</a></sup></p>
+
+<pre><code>curry   <span class="tok-o">::</span> ((a, b) <span class="tok-o">-&gt;</span> c) <span class="tok-o">-&gt;</span> (a <span class="tok-o">-&gt;</span> b <span class="tok-o">-&gt;</span> c)   <span class="tok-c">-- Hom(F a, c)  →  Hom(a, G c)</span>
+uncurry <span class="tok-o">::</span> (a <span class="tok-o">-&gt;</span> b <span class="tok-o">-&gt;</span> c) <span class="tok-o">-&gt;</span> ((a, b) <span class="tok-o">-&gt;</span> c)   <span class="tok-c">-- Hom(a, G c)  →  Hom(F a, c)</span>
+<span class="tok-c">--   F a = (a, b)   [pair with b]      G c = b -&gt; c   [function from b]</span>
+<span class="tok-c">--   curry and uncurry are mutually inverse — that's exactly the ≅.</span></code></pre>
+
+  <svg viewBox="0 0 620 150" xmlns="http://www.w3.org/2000/svg" role="img"
+       aria-label="The currying bijection: arrows from (a,b) to c correspond to arrows from a to b arrow c"
+       style="width:100%;max-width:540px;display:block;margin:0.5rem auto 0.2rem;font-family:var(--mono);font-size:14px">
+    <rect x="40" y="40" width="230" height="64" rx="9" fill="#fcfaf2" stroke="#7a1f12" stroke-width="1.5"/>
+    <text x="155" y="68" fill="#14130f" text-anchor="middle" font-size="13">(a, b) → c</text>
+    <text x="155" y="90" fill="#57534a" text-anchor="middle" font-size="12">Hom(F a, c)</text>
+    <rect x="350" y="40" width="230" height="64" rx="9" fill="#f2f7fa" stroke="#1f4d6b" stroke-width="1.5"/>
+    <text x="465" y="68" fill="#14130f" text-anchor="middle" font-size="13">a → (b → c)</text>
+    <text x="465" y="90" fill="#57534a" text-anchor="middle" font-size="12">Hom(a, G c)</text>
+    <text x="310" y="62" fill="#7a1f12" text-anchor="middle" font-size="12">curry →</text>
+    <text x="310" y="92" fill="#1f4d6b" text-anchor="middle" font-size="12">← uncurry</text>
+    <text x="310" y="132" fill="#57534a" text-anchor="middle" font-size="12">a bijection, natural in a and c  —  the adjunction (× b) ⊣ (b →)</text>
+  </svg>
+
+  <h2>Unit and counit</h2>
+
+  <p>Equivalently, an adjunction is two natural transformations<sup class="cite"><a href="#s1">1</a></sup> (you
+  met this shape in 0011):</p>
+
+<pre><code>η  <span class="tok-o">::</span> <span class="tok-t">Id</span>  ⇒  <span class="tok-t">G</span> ∘ <span class="tok-t">F</span>     <span class="tok-c">-- unit   : wrap an a as G(F a)</span>
+ε  <span class="tok-o">::</span> <span class="tok-t">F</span> ∘ <span class="tok-t">G</span>  ⇒  <span class="tok-t">Id</span>     <span class="tok-c">-- counit : extract from F(G b)</span></code></pre>
+
+  <p>For the currying adjunction these are two functions you've written by hand a hundred times. The
+  <strong>unit</strong> is the "data half of curry" — given an <code>a</code>, hand back a function still waiting
+  for its <code>b</code>; the <strong>counit</strong> is plain <strong>function application</strong> (eval):</p>
+
+<pre><code>unit   <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> (b <span class="tok-o">-&gt;</span> (a, b))     <span class="tok-c">-- η_a : a -&gt; G(F a),   G(F a) = b -&gt; (a, b)</span>
+unit a <span class="tok-o">=</span> \b <span class="tok-o">-&gt;</span> (a, b)
+
+counit <span class="tok-o">::</span> (b <span class="tok-o">-&gt;</span> c, b) <span class="tok-o">-&gt;</span> c     <span class="tok-c">-- ε_c : F(G c) -&gt; c,   F(G c) = (b -&gt; c, b)</span>
+counit (h, b) <span class="tok-o">=</span> h b              <span class="tok-c">-- &quot;eval&quot;: apply the function to its argument</span></code></pre>
+
+  <p>CTFP names them outright: in Haskell, "unit is <code>return</code> … and counit
+  <code>extract</code>."<sup class="cite"><a href="#s1">1</a></sup> Hold that thought.</p>
+
+  <h2>Where monads come from</h2>
+
+  <div class="callout law">
+    <span class="label">Every adjunction builds a monad (and a comonad)</span>
+    <p>CTFP, verbatim: "every pair of adjoint functors defines a monad and a comonad."<sup class="cite"><a href="#s1">1</a></sup>
+      The monad is the composite <code>G∘F</code>, with <code>return = η</code> (the unit) and <code>join</code>
+      built from the counit. The comonad is <code>F∘G</code>, with <code>extract = ε</code>.</p>
+  </div>
+
+  <p>Watch it land on the currying adjunction. The induced monad is</p>
+
+<pre><code><span class="tok-t">G</span> ∘ <span class="tok-t">F</span>  a  <span class="tok-o">=</span>  <span class="tok-t">G</span> (a, b)  <span class="tok-o">=</span>  b <span class="tok-o">-&gt;</span> (a, b)   <span class="tok-c">-- rename b to s:   s -&gt; (a, s)</span></code></pre>
+
+  <p>— which is exactly the <strong>State monad</strong>, <code>State s a = s -&gt; (a, s)</code>. And its
+  <code>return</code> is precisely the unit above: <code>\a -&gt; \s -&gt; (a, s)</code>. So <em>State isn't an
+  arbitrary gadget</em> — it's what the curry adjunction forces. (Dually, <code>F∘G c = (s -&gt; c, s)</code> is the
+  <strong>Store comonad</strong> — the very engine behind the lens you built in 0007.) This is the answer to
+  "where do monads come from?": adjunctions.</p>
+
+  <div class="callout bridge">
+    <span class="label">Everyday-code bridge — you live in this adjunction</span>
+    <p>• <strong>Currying is the adjunction.</strong> Every <code>curry</code> / <code>uncurry</code> in TS,
+      Effect, Ramda, or Haskell is you walking across <code>Hom(F a, c) ≅ Hom(a, G c)</code>; a multi-arg function
+      <em>is</em> a one-arg function into a function — that's <code>(× b) ⊣ (b →)</code>. (<code>flip</code> is a
+      cousin — it swaps the two curried arguments, not the bijection itself.) •
+      <strong>Eval is the counit.</strong> <code>apply(f, x)</code> / <code>f(x)</code> is <code>ε</code>. •
+      <strong>Free ⊣ Forgetful.</strong> The list type is the <em>free monoid</em>: <code>[]</code> is left
+      adjoint to the functor that forgets a monoid's operation (CTFP §3.3<sup class="cite"><a href="#s2">2</a></sup>)
+      — which is why <code>foldMap</code> exists and why "a list is the most general thing you can fold." •
+      <strong>Monads = adjunctions.</strong> State from currying is one instance; in general every monad factors
+      through an adjunction (its Kleisli or Eilenberg–Moore category). When you reach for <code>State</code>,
+      <code>Reader</code>, <code>Writer</code>, you're using <code>G∘F</code> for some <code>F ⊣ G</code>.</p>
+  </div>
+
+  <h2>Check yourself</h2>
+  <p>From memory first.</p>
+
+  <div class="quiz" data-answer="0">
+    <div class="q-num">Recall · 1</div>
+    <p class="q-text">An adjunction <code>F ⊣ G</code> is a natural bijection of hom-sets:</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option"><code>Hom(F a, b) ≅ Hom(a, G b)</code></button></li>
+      <li><button class="quiz-option"><code>Hom(a, b) ≅ Hom(F a, G b)</code></button></li>
+      <li><button class="quiz-option"><code>Hom(G a, b) ≅ Hom(a, F b)</code></button></li>
+      <li><button class="quiz-option"><code>Hom(F a, F b) ≅ Hom(a, b)</code></button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right: Hom(F a, b) ≅ Hom(a, G b) — apply the LEFT adjoint F to the source, or the RIGHT adjoint G to the target. Currying is the example."
+      data-wrong="It's Hom(F a, b) ≅ Hom(a, G b): F (left) acts on the source, G (right) on the target. For currying that's ((a,b)->c) ≅ (a -> b -> c)."></div>
+  </div>
+
+  <div class="quiz" data-answer="1">
+    <div class="q-num">Recall · 2</div>
+    <p class="q-text">Currying / uncurrying is <em>which</em> adjunction?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">Exponential <code>(b →)</code> ⊣ product <code>(× b)</code></button></li>
+      <li><button class="quiz-option">Product <code>(× b)</code> ⊣ exponential <code>(b →)</code></button></li>
+      <li><button class="quiz-option">The list functor ⊣ the forgetful functor</button></li>
+      <li><button class="quiz-option">The identity functor ⊣ the identity functor</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Yes: (× b) is left adjoint to (b →). Hom((a,b), c) ≅ Hom(a, b -> c) is curry/uncurry — pairing is left, function-from-b is right."
+      data-wrong="It's (× b) ⊣ (b →): pairing (left) ⊣ function-from-b (right). Hom((a,b),c) ≅ Hom(a, b->c) is exactly curry/uncurry. Order matters."></div>
+  </div>
+
+  <div class="quiz" data-answer="2">
+    <div class="q-num">Recall · 3</div>
+    <p class="q-text">How does this tie back to monads (0011)?</p>
+    <ul class="quiz-options">
+      <li><button class="quiz-option">The counit <code>ε</code> is always a monad's <code>join</code></button></li>
+      <li><button class="quiz-option">Every functor is secretly an adjunction</button></li>
+      <li><button class="quiz-option">Every adjunction <code>F ⊣ G</code> makes <code>G∘F</code> a monad</button></li>
+      <li><button class="quiz-option">Adjunctions and monads are unrelated ideas</button></li>
+    </ul>
+    <div class="quiz-feedback"
+      data-correct="Right — G∘F is a monad with return = unit η. For currying, G∘F a = s -> (a,s) = State (so State is forced, not arbitrary), and its return IS the unit."
+      data-wrong="Every adjunction F ⊣ G gives the monad G∘F (return = the unit η). For currying that composite is s -> (a,s) — the State monad."></div>
+  </div>
+
+  <div class="task">
+    <span class="label">Do it · 5 minutes · run the currying adjunction</span>
+    <p>This program is complete and runs as-is — no blanks. <em>Predict</em> the five lines, then paste into
+      <a href="https://play.haskell.org/">play.haskell.org</a> and check. (No local <code>runghc</code> on this box.)
+      <code>curry</code> / <code>uncurry</code> are in the Prelude — no imports.</p>
+<pre><code><span class="tok-c">-- The adjunction (× s) ⊣ (s -&gt;): its hom-set bijection IS curry / uncurry.</span>
+<span class="tok-c">--   curry   :: ((a, s) -&gt; c) -&gt; (a -&gt; s -&gt; c)     -- Hom(F a, c) ≅ Hom(a, G c)</span>
+<span class="tok-c">--   uncurry :: (a -&gt; s -&gt; c) -&gt; ((a, s) -&gt; c)</span>
+
+unit <span class="tok-o">::</span> a <span class="tok-o">-&gt;</span> s <span class="tok-o">-&gt;</span> (a, s)        <span class="tok-c">-- η : a -&gt; G(F a) = s -&gt; (a, s)</span>
+unit a s <span class="tok-o">=</span> (a, s)
+
+counit <span class="tok-o">::</span> (s <span class="tok-o">-&gt;</span> c, s) <span class="tok-o">-&gt;</span> c     <span class="tok-c">-- ε : F(G c) -&gt; c   (this is eval / apply)</span>
+counit (h, s) <span class="tok-o">=</span> h s
+
+f <span class="tok-o">::</span> (<span class="tok-t">Int</span>, <span class="tok-t">Int</span>) <span class="tok-o">-&gt;</span> <span class="tok-t">Int</span>
+f (x, y) <span class="tok-o">=</span> x <span class="tok-o">+</span> y
+
+g <span class="tok-o">::</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Int</span> <span class="tok-o">-&gt;</span> <span class="tok-t">Int</span>
+g x y <span class="tok-o">=</span> x <span class="tok-o">+</span> y
+
+main <span class="tok-o">::</span> <span class="tok-t">IO</span> ()
+main <span class="tok-o">=</span> <span class="tok-k">do</span>
+  print (uncurry (curry f) (<span class="tok-s">3</span>, <span class="tok-s">4</span>) <span class="tok-o">==</span> f (<span class="tok-s">3</span>, <span class="tok-s">4</span>))     <span class="tok-c">-- True   curry then uncurry = id</span>
+  print (curry (uncurry g) <span class="tok-s">3</span> <span class="tok-s">4</span>   <span class="tok-o">==</span> g <span class="tok-s">3</span> <span class="tok-s">4</span>)         <span class="tok-c">-- True   uncurry then curry = id</span>
+  print (unit <span class="tok-s">7</span> <span class="tok-s">100</span> <span class="tok-o">::</span> (<span class="tok-t">Int</span>, <span class="tok-t">Int</span>))               <span class="tok-c">-- (7,100)   the unit η</span>
+  print (counit ((\s <span class="tok-o">-&gt;</span> s <span class="tok-o">+</span> <span class="tok-s">1</span>), <span class="tok-s">41</span>) <span class="tok-o">::</span> <span class="tok-t">Int</span>)        <span class="tok-c">-- 42        the counit ε = eval</span>
+  print (unit <span class="tok-t">True</span> <span class="tok-s">0</span> <span class="tok-o">::</span> (<span class="tok-t">Bool</span>, <span class="tok-t">Int</span>))             <span class="tok-c">-- (True,0)  = State's return True  (G∘F = State)</span></code></pre>
+    <p style="margin-bottom:0">Predict the five lines, then run. Send me what it prints — and a sentence on why
+      <code>unit</code> is the <code>return</code> of the <code>State</code> monad.</p>
+  </div>
+
+  <div class="source-pick">
+    <span class="label">Primary source — and ask the book</span>
+    <p><strong>CTFP §3.2 "Adjunctions"</strong><sup class="cite"><a href="#s1">1</a></sup> — local
+      <code>src/content/3.2/adjunctions.tex</code>. Unit/counit (η, ε), the triangular identities, the hom-set
+      isomorphism <code>Hom(F a, b) ≅ Hom(a, G b)</code>, "unit is <code>return</code>, counit is
+      <code>extract</code>," and the key line "every pair of adjoint functors defines a monad and a comonad." It
+      also derives the <em>exponential</em> adjunction <code>(× a) ⊣ (-)^a</code> with <code>eval</code> as the
+      counit — currying is exactly that, read in Hask.</p>
+    <p><strong>CTFP §3.3 "Free/Forgetful Adjunctions"</strong><sup class="cite"><a href="#s2">2</a></sup> —
+      <code>src/content/3.3/</code>. The list-as-free-monoid adjunction.</p>
+<pre><code>notebooklm ask <span class="tok-s">"how does the book get a monad from an adjunction, G after F?"</span></code></pre>
+  </div>
+
+  <p class="ask-teacher">📣 You can now see currying for what it is — an adjunction — and you know where State (and
+  every monad) comes from. One topic left from your pick: <strong>representable functors</strong>. It's the perfect
+  closer here, because CTFP notes the right adjoint <code>G</code> of an adjunction into <code>Set</code> must be
+  <em>representable</em> (<code>G b ≅ (r → b)</code>) — and that backfills the §2.4/§7.2 we skipped before Yoneda
+  (0006). Say <strong>next</strong> for it.</p>
+
+  <div class="lesson-foot">
+    <p><strong>References</strong></p>
+    <ol>
+      <li id="s1">Bartosz Milewski, <em>Category Theory for Programmers</em>, §3.2 "Adjunctions" (unit <code>η : Id ⇒ G∘F</code>,
+        counit <code>ε : F∘G ⇒ Id</code>, triangular identities, the hom-set isomorphism
+        <code>Hom(F a, b) ≅ Hom(a, G b)</code>; "unit is <code>return</code> … and counit <code>extract</code>";
+        "every pair of adjoint functors defines a monad and a comonad") — local
+        <code>src/content/3.2/adjunctions.tex</code>. Course refs:
+        <a href="../reference/natural-transformations.html">NT card</a> ·
+        <a href="../reference/glossary.html">glossary</a>.</li>
+      <li id="s2">Bartosz Milewski, <em>Category Theory for Programmers</em>, §3.3 "Free/Forgetful Adjunctions"
+        (the list functor as the free monoid, left adjoint to the forgetful functor) — local
+        <code>src/content/3.3/free-forgetful-adjunctions.tex</code>.</li>
+    </ol>
+    <div class="nav-row">
+      <a href="0011-monads-categorically.html">◂ Lesson: Monads, categorically</a>
+      <a href="0007-lenses-are-natural-transformations.html">Revisit ▸ Lenses (the Store comonad)</a>
+    </div>
+  </div>
+
+  <script src="../assets/quiz.js"></script>
+</main>
+</body>
+</html>
